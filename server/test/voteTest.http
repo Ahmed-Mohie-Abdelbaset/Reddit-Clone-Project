@@ -1,0 +1,57 @@
+@baseUrl = http://localhost:5000/api
+@postId = 6b0c4143e97b75cbec1721ff
+
+### 1. Login first to get a token
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "user1@test.com",
+  "password": "password123"
+}
+
+### 2. Upvote a post
+@token = {{login.response.body.token}}
+
+POST {{baseUrl}}/posts/{{postId}}/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "value": 1
+}
+
+### 3. Switch to downvote (score goes down by 2)
+POST {{baseUrl}}/posts/{{postId}}/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "value": -1
+}
+
+### 4. Remove the vote
+POST {{baseUrl}}/posts/{{postId}}/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "value": 0
+}
+
+### 5. Get my vote on the post (1, -1 or 0)
+GET {{baseUrl}}/posts/{{postId}}/my-vote
+Authorization: Bearer {{token}}
+
+### 6. Get my vote without a token (should return userVote 0)
+GET {{baseUrl}}/posts/{{postId}}/my-vote
+
+### 7. Invalid value (should return 400)
+POST {{baseUrl}}/posts/{{postId}}/vote
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "value": 5
+}
