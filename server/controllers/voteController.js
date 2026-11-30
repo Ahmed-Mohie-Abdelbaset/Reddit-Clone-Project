@@ -1,0 +1,98 @@
+const mongoose = require("mongoose");
+const Vote = require("../models/Vote");
+const Post = require("../models/Post");
+
+// @desc    Upvote (1), downvote (-1) or remove vote (0) on a post
+// @route   POST /api/posts/:id/vote
+// @access  Private
+const votePost = async (req, res, next) => {
+  try {
+    const postId = req.params.id;
+    const { value } = req.body;
+    const userId = req.user._id;
+
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      res.status(400);
+      throw new Error("Invalid post id");
+    }
+
+    if (value !== 1 && value !== -1 && value !== 0) {
+      res.status(400);
+      throw new Error("Vote value must be 1, -1 or 0");
+    }
+
+    const post = await Post.findById(postId);
+
+    if (!post) {
+      res.status(404);
+      throw new Error("Post not found");
+    }
+
+    const oldVote = await Vote.findOne({ userId, postId });
+    const oldValue = oldVote ? oldVote.value : 0;
+    const diff = value - oldValue;
+
+    if (diff !== 0) {
+      if (!oldVote) {
+        // the unique index stops a second vote from the same user
+        await Vote.create({ userId, postId, value });
+      } else {
+        // only change the vote if nobody changed it after we read it
+        let changed;
+
+        if (value === 0) {
+          changed = await Vote.findOneAndDelete({ _id: oldVote._id, value: oldValue });
+        } else {
+          changed = await Vote.findOneAndUpdate(
+            { _id: oldVote._id, value: oldValue },
+            { value }
+          );
+        }
+
+        if (!changed) {
+          res.status(409);
+          throw new Error("Your vote was changed by another request, try again");
+        }
+      }
+
+      await Post.updateOne({ _id: postId }, { $inc: { score: diff } });
+    }
+
+    const updatedPost = await Post.findById(postId);
+
+    res.json({ postId, score: updatedPost.score, userVote: value });
+  } catch (error) {
+    // 11000 = duplicate key, the user already has a vote on this post
+    if (error.code === 11000) {
+      res.status(409);
+      error.message = "You already voted on this post, try again";
+    }
+    next(error);
+  }
+};
+
+// @desc    Get the logged-in user's vote on a post (1, -1 or 0)
+// @route   GET /api/posts/:id/my-vote
+// @access  Public (returns 0 if not logged in)
+const getMyVote = async (req, res, next) => {
+  try {
+    const postId = req.params.id;
+
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      res.status(400);
+      throw new Error("Invalid post id");
+    }
+
+    if (!req.user) {
+      return res.json({ postId, userVote: 0 });
+    }
+
+    const vote = await Vote.findOne({ userId: req.user._id, postId });
+
+    res.json({ postId, userVote: vote ? vote.value : 0 });
+  } catch (error) {
+    next(error);
+  }
+};
+
+module.exports = { votePost, getMyVote };
