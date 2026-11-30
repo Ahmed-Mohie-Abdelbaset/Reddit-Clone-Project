@@ -20,6 +20,7 @@ connectDB();
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/communities", communityRoutes);
+app.use("/api", require("./routes/commentRoutes"));
 
 // Error Handling Middleware (must be after routes)
 app.use(notFound);
