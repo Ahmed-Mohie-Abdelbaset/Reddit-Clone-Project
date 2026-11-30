@@ -46,9 +46,19 @@ const initializeChatSocket = (io) => {
         }
 
         // Check if message is empty
-        if (!content || !content.trim()) {
+            if (
+        typeof content !== "string" ||
+        !content.trim() ||
+        content.length > 5000
+      ) {
+       if (
+          typeof content !== "string" ||
+          !content.trim() ||
+          content.length > 5000
+        ) {
           return;
         }
+      }
 
         // Find the receiver
         const receiver = await User.findById(receiverId);

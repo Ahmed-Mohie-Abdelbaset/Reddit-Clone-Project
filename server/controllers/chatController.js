@@ -75,13 +75,22 @@ const getMessages = async (req, res) => {
       });
     }
 
-    // Get page and limit from query parameters
-    const page = Number(req.query.page) || 1;
-    const limit = Number(req.query.limit) || 30;
+        const page = Number(req.query.page ?? 1);
+    const requestedLimit = Number(req.query.limit ?? 30);
 
-    // Calculate how many messages to skip
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(requestedLimit) ||
+      requestedLimit < 1
+    ) {
+      return res.status(400).json({
+        message: "Invalid page or limit"
+      });
+    }
+
+    const limit = Math.min(requestedLimit, 100);
     const skip = (page - 1) * limit;
-
     // Find messages exchanged between the two users
     const messages = await Message.find({
       $or: [
@@ -100,6 +109,7 @@ const getMessages = async (req, res) => {
       .limit(limit)
       .populate("senderId", "username avatarUrl")
       .populate("receiverId", "username avatarUrl");
+      
 
     // Reverse messages to show oldest first
     messages.reverse();
@@ -135,12 +145,15 @@ const sendMessage = async (req, res) => {
     }
 
     // Check if the message is empty
-    if (!content || !content.trim()) {
-      return res.status(400).json({
-        message: "Message cannot be empty"
-      });
-    }
-
+        if (
+        typeof content !== "string" ||
+        !content.trim() ||
+        content.length > 5000
+      ) {
+        return res.status(400).json({
+          message: "Invalid message content"
+        });
+      }
     // Create a new message
     const message = await Message.create({
       senderId: senderId,
@@ -151,6 +164,10 @@ const sendMessage = async (req, res) => {
     // Populate sender and receiver information
     await message.populate("senderId", "username avatarUrl");
     await message.populate("receiverId", "username avatarUrl");
+
+    const io = req.app.get("io");
+
+io.to(receiver._id.toString()).emit("chat:message", message); 
 
     res.status(201).json(message);
 
