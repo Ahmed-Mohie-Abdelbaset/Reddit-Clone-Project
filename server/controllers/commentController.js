@@ -1,0 +1,169 @@
+const canModerate = require("../utils/canModerate");
+const mongoose = require("mongoose");
+const Comment = require("../models/Comment");
+const Post = require("../models/Post");
+
+// Turns a flat list of comments into a nested tree
+const buildTree = (comments) => {
+  const map = new Map();
+
+  comments.forEach((c) => {
+    map.set(String(c._id), {
+      ...c,
+      content: c.isRemoved ? "[removed]" : c.content,
+      replies: [],
+    });
+  });
+
+  const roots = [];
+
+  map.forEach((node) => {
+    const parent = node.parentCommentId && map.get(String(node.parentCommentId));
+    if (parent) {
+      parent.replies.push(node);
+    } else {
+      roots.push(node);
+    }
+  });
+
+  return roots;
+};
+
+const getComments = async (req, res) => {
+  try {
+    const { postId } = req.params;
+
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({ message: "Invalid post id" });
+    }
+
+    const post = await Post.findById(postId).select("_id");
+    if (!post) {
+      return res.status(404).json({ message: "Post not found" });
+    }
+
+    const comments = await Comment.find({ postId })
+      .sort({ createdAt: 1 })
+      .populate("authorId", "username avatarUrl")
+      .lean();
+
+    res.json(buildTree(comments));
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+
+//add comment
+const addComment = async (req, res) => {
+  try {
+    const { postId } = req.params;
+    const content = (req.body.content || "").trim();
+    const parentCommentId = req.body.parentCommentId || null;
+
+    if (!mongoose.Types.ObjectId.isValid(postId)) {
+      return res.status(400).json({ message: "Invalid post id" });
+    }
+    if (!content) {
+      return res.status(400).json({ message: "Comment cannot be empty" });
+    }
+
+    const post = await Post.findById(postId).select("isRemoved");
+    if (!post || post.isRemoved) {
+      return res.status(404).json({ message: "Post not found" });
+    }
+
+    if (parentCommentId) {
+      if (!mongoose.Types.ObjectId.isValid(parentCommentId)) {
+        return res.status(400).json({ message: "Invalid parent comment id" });
+      }
+      const parent = await Comment.findById(parentCommentId).select("postId isRemoved");
+      if (!parent || String(parent.postId) !== postId) {
+        return res.status(400).json({ message: "Parent comment not found on this post" });
+      }
+      if (parent.isRemoved) {
+        return res.status(400).json({ message: "Cannot reply to a removed comment" });
+      }
+    }
+
+    const comment = await Comment.create({
+      postId,
+      authorId: req.user._id,
+      parentCommentId,
+      content,
+    });
+    await comment.populate("authorId", "username avatarUrl");
+
+    res.status(201).json(comment);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+const editComment = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid comment id" });
+    }
+
+    const content = (req.body.content || "").trim();
+    if (!content) {
+      return res.status(400).json({ message: "Comment cannot be empty" });
+    }
+
+    const comment = await Comment.findById(id);
+    if (!comment) {
+      return res.status(404).json({ message: "Comment not found" });
+    }
+    if (String(comment.authorId) !== String(req.user._id)) {
+      return res.status(403).json({ message: "You can only edit your own comments" });
+    }
+    if (comment.isRemoved) {
+      return res.status(400).json({ message: "Cannot edit a removed comment" });
+    }
+
+    comment.content = content;
+    await comment.save();
+    await comment.populate("authorId", "username avatarUrl");
+
+    res.json(comment);
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+const deleteComment = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: "Invalid comment id" });
+    }
+
+    const comment = await Comment.findById(id);
+    if (!comment) {
+      return res.status(404).json({ message: "Comment not found" });
+    }
+
+    const isAuthor = String(comment.authorId) === String(req.user._id);
+    let allowed = isAuthor;
+
+    if (!allowed) {
+      const post = await Post.findById(comment.postId).select("communityId");
+      allowed = !!post && (await canModerate(req.user._id, post.communityId));
+    }
+
+    if (!allowed) {
+      return res.status(403).json({ message: "Not allowed to remove this comment" });
+    }
+
+    comment.isRemoved = true;
+    await comment.save();
+
+    res.json({ message: "Comment removed", id: comment._id });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+module.exports = { getComments, addComment, editComment, deleteComment };

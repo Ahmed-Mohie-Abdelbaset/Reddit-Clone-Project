@@ -29,6 +29,7 @@ app.use(express.json());
 // Routes
 app.use("/api/auth", authRoutes);
 app.use("/api/communities", communityRoutes);
+app.use("/api", require("./routes/commentRoutes"));
 app.use("/api/users", userRoutes);
 app.use("/api", postRoutes);
 app.use("/api/chat", chatRoutes);
