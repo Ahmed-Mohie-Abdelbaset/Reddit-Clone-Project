@@ -1,4 +1,6 @@
+const mongoose = require("mongoose");
 const User = require("../models/User");
+require("../models/Community");
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -21,6 +23,7 @@ const searchUsers = async (req, res, next) => {
 
     const users = await User.find({ username: regex })
       .select("username bio avatarUrl createdAt")
+      .sort({ username: 1 })
       .limit(limit);
 
     res.json(users);
@@ -34,7 +37,7 @@ const searchUsers = async (req, res, next) => {
 // @access  Public
 const getUserProfile = async (req, res, next) => {
   try {
-    const username = req.params.username.trim().toLowerCase();
+    const username = (req.params.username || "").trim().toLowerCase();
 
     const user = await User.findOne({ username })
       .select("-passwordHash -email")
@@ -45,10 +48,29 @@ const getUserProfile = async (req, res, next) => {
       throw new Error("User not found");
     }
 
+    let posts = [];
+    let comments = [];
+
+    // Automatically populate user posts & comments once Post/Comment models are registered
+    if (mongoose.models.Post) {
+      posts = await mongoose.models.Post.find({ authorId: user._id })
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .populate("communityId", "name")
+        .populate("authorId", "username avatarUrl");
+    }
+
+    if (mongoose.models.Comment) {
+      comments = await mongoose.models.Comment.find({ authorId: user._id })
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .populate("postId", "title communityId");
+    }
+
     res.json({
       ...user.toObject(),
-      posts: [],
-      comments: [],
+      posts,
+      comments,
     });
   } catch (error) {
     next(error);
@@ -60,7 +82,7 @@ const getUserProfile = async (req, res, next) => {
 // @access  Private
 const updateProfile = async (req, res, next) => {
   try {
-    const { bio, avatarUrl } = req.body;
+    const { bio, avatarUrl } = req.body || {};
     const updates = {};
 
     if (bio !== undefined) {
