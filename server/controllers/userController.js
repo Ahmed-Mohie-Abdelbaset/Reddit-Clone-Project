@@ -53,7 +53,10 @@ const getUserProfile = async (req, res, next) => {
 
     // Automatically populate user posts & comments once Post/Comment models are registered
     if (mongoose.models.Post) {
-      posts = await mongoose.models.Post.find({ authorId: user._id })
+      posts = await mongoose.models.Post.find({
+        authorId: user._id,
+        isRemoved: false,
+      })
         .sort({ createdAt: -1 })
         .limit(50)
         .populate("communityId", "name")
@@ -61,7 +64,10 @@ const getUserProfile = async (req, res, next) => {
     }
 
     if (mongoose.models.Comment) {
-      comments = await mongoose.models.Comment.find({ authorId: user._id })
+      comments = await mongoose.models.Comment.find({
+        authorId: user._id,
+        isRemoved: false,
+      })
         .sort({ createdAt: -1 })
         .limit(50)
         .populate("postId", "title communityId");
