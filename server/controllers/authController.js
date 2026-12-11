@@ -3,25 +3,67 @@ const User = require("../models/User");
 require("../models/Community");
 const generateToken = require("../utils/generateToken");
 
+const RESERVED_USERNAMES = new Set([
+  "search",
+  "profile",
+  "me",
+  "login",
+  "register",
+  "admin",
+  "api",
+]);
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const USERNAME_REGEX = /^[a-z0-9][a-z0-9_]*$/;
+
 // @desc    Register a new user
 // @route   POST /api/auth/register
 // @access  Public
 const registerUser = async (req, res, next) => {
   try {
-    const { username, email, password } = req.body;
+    const { username, email, password } = req.body || {};
 
-    if (!username || !email || !password) {
+    if (
+      typeof username !== "string" ||
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !username.trim() ||
+      !email.trim() ||
+      !password
+    ) {
       res.status(400);
       throw new Error("Please provide username, email, and password");
+    }
+
+    const normalizedUsername = username.trim().toLowerCase();
+    const normalizedEmail = email.trim().toLowerCase();
+
+    if (normalizedUsername.length < 3 || normalizedUsername.length > 50) {
+      res.status(400);
+      throw new Error("Username must be between 3 and 50 characters");
+    }
+
+    if (!USERNAME_REGEX.test(normalizedUsername)) {
+      res.status(400);
+      throw new Error(
+        "Username must start with a letter or number and contain only letters, numbers, and underscores"
+      );
+    }
+
+    if (RESERVED_USERNAMES.has(normalizedUsername)) {
+      res.status(400);
+      throw new Error("That username is reserved");
+    }
+
+    if (normalizedEmail.length > 100 || !EMAIL_REGEX.test(normalizedEmail)) {
+      res.status(400);
+      throw new Error("Please provide a valid email address");
     }
 
     if (password.length < 6) {
       res.status(400);
       throw new Error("Password must be at least 6 characters");
     }
-
-    const normalizedUsername = username.trim().toLowerCase();
-    const normalizedEmail = email.trim().toLowerCase();
 
     const existingUser = await User.findOne({
       $or: [{ email: normalizedEmail }, { username: normalizedUsername }],
@@ -35,11 +77,20 @@ const registerUser = async (req, res, next) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    const user = await User.create({
-      username: normalizedUsername,
-      email: normalizedEmail,
-      passwordHash,
-    });
+    let user;
+    try {
+      user = await User.create({
+        username: normalizedUsername,
+        email: normalizedEmail,
+        passwordHash,
+      });
+    } catch (error) {
+      if (error.code === 11000) {
+        res.status(409);
+        throw new Error("Username or email already in use");
+      }
+      throw error;
+    }
 
     res.status(201).json({
       _id: user._id,
@@ -61,9 +112,14 @@ const registerUser = async (req, res, next) => {
 // @access  Public
 const loginUser = async (req, res, next) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
 
-    if (!email || !password) {
+    if (
+      typeof email !== "string" ||
+      typeof password !== "string" ||
+      !email.trim() ||
+      !password
+    ) {
       res.status(400);
       throw new Error("Please provide email and password");
     }
@@ -105,6 +161,11 @@ const getMe = async (req, res, next) => {
     const user = await User.findById(req.user._id)
       .select("-passwordHash")
       .populate("joinedCommunities", "name description memberCount");
+
+    if (!user) {
+      res.status(404);
+      throw new Error("User not found");
+    }
 
     res.json(user);
   } catch (error) {
