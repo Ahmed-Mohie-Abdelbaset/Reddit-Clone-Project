@@ -5,6 +5,7 @@ import LoginPage from "./pages/LoginPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import SearchResultsPage from "./pages/SearchResultsPage";
+import PostDetailPage from "./pages/PostDetailPage";
 
 /**
  * Reusable route guard for pages that require a logged-in user
@@ -144,9 +145,7 @@ export default function App() {
             <Route
               path="/posts/:id"
               element={
-                <RoutePlaceholder
-                  title="Post Detail"
-                  subtitle="Pending <PostDetailPage /> from Posts & Comments subteam."
+                <PostDetailPage
                 />
               }
             />
