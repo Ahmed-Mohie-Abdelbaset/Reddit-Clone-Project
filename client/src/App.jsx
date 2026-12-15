@@ -6,6 +6,9 @@ import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import SearchResultsPage from "./pages/SearchResultsPage";
 import PostDetailPage from "./pages/PostDetailPage";
+import HomeFeedPage from "./pages/HomeFeedPage";
+import CreatePostPage from "./pages/CreatePostPage";
+import CommunityPage from "./pages/CommunityPage";
 
 /**
  * Reusable route guard for pages that require a logged-in user
@@ -100,15 +103,7 @@ export default function App() {
             <Route path="/search" element={<SearchResultsPage />} />
 
             {/* Community routes — swap with CommunityPage & CreateCommunityPage */}
-            <Route
-              path="/r/:name"
-              element={
-                <RoutePlaceholder
-                  title="Community Page (r/:name)"
-                  subtitle="Ready for Community teammate to mount <CommunityPage />."
-                />
-              }
-            />
+            <Route path="/r/:name" element={<CommunityPage />} />
             <Route
               path="/communities/create"
               element={
@@ -122,23 +117,12 @@ export default function App() {
             />
 
             {/* Feed, Post & Chat routes — swap as Subteams 2 & 3 finish their pages */}
-            <Route
-              path="/"
-              element={
-                <RoutePlaceholder
-                  title="Home Feed"
-                  subtitle="Auth, User Profiles, and People Search are live! Use the top bar to log in, edit your profile, or search users."
-                />
-              }
-            />
+            <Route path="/" element={<HomeFeedPage />} />
             <Route
               path="/submit"
               element={
                 <ProtectedRoute>
-                  <RoutePlaceholder
-                    title="Create Post"
-                    subtitle="Pending <CreatePostPage /> from Posts subteam."
-                  />
+                  <CreatePostPage />
                 </ProtectedRoute>
               }
             />
