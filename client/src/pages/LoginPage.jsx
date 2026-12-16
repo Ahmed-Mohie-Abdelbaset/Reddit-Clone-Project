@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getFriendlyErrorMessage } from "../utils/errorMessage";
 
 export default function LoginPage() {
   const { login, isAuthenticated, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(() => location.state?.email || "");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -34,11 +35,7 @@ export default function LoginPage() {
       await login({ email: trimmedEmail, password });
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(
-        err.userMessage ||
-          err.response?.data?.message ||
-          "Invalid email or password."
-      );
+      setError(getFriendlyErrorMessage(err, "Invalid email or password."));
     } finally {
       setSubmitting(false);
     }
