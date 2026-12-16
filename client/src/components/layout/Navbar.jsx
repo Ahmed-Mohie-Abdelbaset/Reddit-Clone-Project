@@ -116,8 +116,9 @@ export default function Navbar() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search Reddit (communities & people)"
+            placeholder="Search Reddit"
             aria-label="Search Reddit"
+            maxLength={300}
             className="w-full h-10 pl-10 pr-9 rounded-full bg-[#EAEDEF] hover:bg-[#E2E7E9] focus:bg-white text-sm text-gray-900 placeholder-gray-500 border border-transparent focus:border-blue-500 focus:outline-none transition-colors"
           />
           {query && (

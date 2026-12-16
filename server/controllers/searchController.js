@@ -1,0 +1,245 @@
+const MAX_LIMIT = 10;
+const DEFAULT_LIMIT = 10;
+const POST_QUERY_MAX = 300;
+const COMMENT_QUERY_MAX = 300;
+const NAME_QUERY_MAX = 50;
+
+const TIME_RANGES = {
+  hour: 60 * 60 * 1000,
+  day: 24 * 60 * 60 * 1000,
+  week: 7 * 24 * 60 * 60 * 1000,
+  month: 30 * 24 * 60 * 60 * 1000,
+  year: 365 * 24 * 60 * 60 * 1000,
+};
+
+const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+const parsePagination = (query = {}) => {
+  const rawPage = Number.parseInt(query.page, 10);
+  const rawLimit = Number.parseInt(query.limit, 10);
+
+  const page = Number.isFinite(rawPage) ? Math.max(rawPage, 1) : 1;
+  const limit = Number.isFinite(rawLimit)
+    ? Math.min(Math.max(rawLimit, 1), MAX_LIMIT)
+    : DEFAULT_LIMIT;
+
+  return { page, limit, skip: (page - 1) * limit };
+};
+
+const getSearchTerm = (rawQuery, maxLength, label) => {
+  if (typeof rawQuery !== "string") return "";
+
+  const term = rawQuery.trim();
+  if (!term) return "";
+
+  if (term.length > maxLength) {
+    const error = new Error(
+      `Search query for ${label} must be ${maxLength} characters or fewer`
+    );
+    error.statusCode = 400;
+    throw error;
+  }
+
+  return term;
+};
+
+const getTimeSince = (rawTime) => {
+  const windowMs = TIME_RANGES[rawTime];
+  if (!windowMs) return null;
+  return new Date(Date.now() - windowMs);
+};
+
+const buildRegex = (term) => new RegExp(escapeRegex(term), "i");
+
+const emptyResult = (page, limit) => ({
+  items: [],
+  page,
+  limit,
+  hasMore: false,
+});
+
+const finishQuery = (res, next, run) => {
+  return Promise.resolve()
+    .then(run)
+    .catch((error) => {
+      if (error.statusCode) {
+        res.status(error.statusCode);
+      }
+      next(error);
+    });
+};
+
+/**
+ * Build the search handlers with injected models. The real server passes the
+ * Mongoose models; tests pass small fakes, so no database is needed.
+ */
+const buildController = ({ Post, Comment, User, Community }) => {
+  // GET /api/search/posts?q=&page=&limit=&t=
+  const searchPosts = (req, res, next) =>
+    finishQuery(res, next, async () => {
+      const { page, limit, skip } = parsePagination(req.query);
+      const term = getSearchTerm(req.query.q, POST_QUERY_MAX, "posts");
+
+      if (!term) {
+        return res.json(emptyResult(page, limit));
+      }
+
+      const filter = { title: buildRegex(term), isRemoved: false };
+      const since = getTimeSince(req.query.t);
+      if (since) {
+        filter.createdAt = { $gte: since };
+      }
+
+      const posts = await Post.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit + 1)
+        .populate("authorId", "username")
+        .populate("communityId", "name");
+
+      const hasMore = posts.length > limit;
+      const pagePosts = hasMore ? posts.slice(0, limit) : posts;
+
+      const postIds = pagePosts.map((post) => post._id);
+      const counts = postIds.length
+        ? await Comment.aggregate([
+            { $match: { postId: { $in: postIds }, isRemoved: false } },
+            { $group: { _id: "$postId", count: { $sum: 1 } } },
+          ])
+        : [];
+      const countByPost = new Map(
+        counts.map((row) => [String(row._id), row.count])
+      );
+
+      const items = pagePosts.map((post) => ({
+        _id: post._id,
+        title: post.title,
+        score: post.score ?? 0,
+        createdAt: post.createdAt,
+        communityName: post.communityId?.name ?? null,
+        authorUsername: post.authorId?.username ?? null,
+        commentCount: countByPost.get(String(post._id)) ?? 0,
+      }));
+
+      return res.json({ items, page, limit, hasMore });
+    });
+
+  // GET /api/search/communities?q=&page=&limit=
+  const searchCommunities = (req, res, next) =>
+    finishQuery(res, next, async () => {
+      const { page, limit, skip } = parsePagination(req.query);
+      const term = getSearchTerm(req.query.q, NAME_QUERY_MAX, "communities");
+
+      if (!term) {
+        return res.json(emptyResult(page, limit));
+      }
+
+      const communities = await Community.find({ name: buildRegex(term) })
+        .sort({ memberCount: -1, name: 1, _id: -1 })
+        .skip(skip)
+        .limit(limit + 1)
+        .select("name description memberCount");
+
+      const hasMore = communities.length > limit;
+      const items = (hasMore ? communities.slice(0, limit) : communities).map(
+        (community) => ({
+          _id: community._id,
+          name: community.name,
+          description: community.description ?? "",
+          memberCount: community.memberCount ?? 0,
+        })
+      );
+
+      return res.json({ items, page, limit, hasMore });
+    });
+
+  // GET /api/search/comments?q=&page=&limit=
+  const searchComments = (req, res, next) =>
+    finishQuery(res, next, async () => {
+      const { page, limit, skip } = parsePagination(req.query);
+      const term = getSearchTerm(req.query.q, COMMENT_QUERY_MAX, "comments");
+
+      if (!term) {
+        return res.json(emptyResult(page, limit));
+      }
+
+      // Removed posts must be excluded before pagination, so collect their ids
+      // and exclude them in the database query itself.
+      const removedPostIds = await Post.distinct("_id", { isRemoved: true });
+
+      const comments = await Comment.find({
+        content: buildRegex(term),
+        isRemoved: false,
+        postId: { $nin: removedPostIds },
+      })
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skip)
+        .limit(limit + 1)
+        .populate("authorId", "username")
+        .populate({
+          path: "postId",
+          select: "title communityId",
+          populate: { path: "communityId", select: "name" },
+        });
+
+      const hasMore = comments.length > limit;
+      const items = (hasMore ? comments.slice(0, limit) : comments).map(
+        (comment) => ({
+          _id: comment._id,
+          content: comment.content,
+          createdAt: comment.createdAt,
+          authorUsername: comment.authorId?.username ?? null,
+          postId: comment.postId?._id ?? null,
+          postTitle: comment.postId?.title ?? null,
+          communityName: comment.postId?.communityId?.name ?? null,
+        })
+      );
+
+      return res.json({ items, page, limit, hasMore });
+    });
+
+  // GET /api/search/users?q=&page=&limit=
+  const searchUsers = (req, res, next) =>
+    finishQuery(res, next, async () => {
+      const { page, limit, skip } = parsePagination(req.query);
+      const term = getSearchTerm(req.query.q, NAME_QUERY_MAX, "profiles");
+
+      if (!term) {
+        return res.json(emptyResult(page, limit));
+      }
+
+      const users = await User.find({ username: buildRegex(term) })
+        .sort({ username: 1, _id: -1 })
+        .skip(skip)
+        .limit(limit + 1)
+        .select("username bio avatarUrl");
+
+      const hasMore = users.length > limit;
+      const items = (hasMore ? users.slice(0, limit) : users).map((user) => ({
+        _id: user._id,
+        username: user.username,
+        bio: user.bio ?? "",
+        avatarUrl: user.avatarUrl ?? "",
+      }));
+
+      return res.json({ items, page, limit, hasMore });
+    });
+
+  return { searchPosts, searchCommunities, searchComments, searchUsers };
+};
+
+const controller = buildController({
+  Post: require("../models/Post"),
+  Comment: require("../models/Comment"),
+  User: require("../models/User"),
+  Community: require("../models/Community"),
+});
+
+module.exports = {
+  ...controller,
+  buildController,
+  escapeRegex,
+  parsePagination,
+  getSearchTerm,
+  getTimeSince,
+};

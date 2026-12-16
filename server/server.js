@@ -15,6 +15,7 @@ const userRoutes = require("./routes/userRoutes");
 const postRoutes = require("./routes/postRoutes");
 const chatRoutes = require("./routes/chatRoutes"); 
 const voteRoutes = require("./routes/voteRoutes");
+const searchRoutes = require("./routes/searchRoutes");
 
 
 const app = express();
@@ -34,6 +35,7 @@ app.use("/api/users", userRoutes);
 app.use("/api", postRoutes);
 app.use("/api/chat", chatRoutes);
 app.use("/api/posts", voteRoutes);
+app.use("/api/search", searchRoutes);
 
 // Error Handling Middleware
 app.use(notFound);
