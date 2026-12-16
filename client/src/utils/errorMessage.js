@@ -18,11 +18,11 @@ export const getFriendlyErrorMessage = (
   }
 
   if (
-    /getaddrinfo ENOTFOUND|ECONNREFUSED|ETIMEDOUT|MongooseServerSelectionError|Server selection timed out|mongodb\.net/i.test(
+    /getaddrinfo ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|socket hang up|MongoNetworkError|MongooseServerSelectionError|Server selection timed out|mongodb\.net/i.test(
       raw
     )
   ) {
-    return "Connection lost. Check your internet connection and click Retry.";
+    return "Connection lost. Check your internet connection and try again.";
   }
 
   return raw;
