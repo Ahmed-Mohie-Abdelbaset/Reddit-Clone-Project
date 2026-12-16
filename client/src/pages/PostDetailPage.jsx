@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { getPost } from "../api/postApi";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { deletePost, getPost, updatePost } from "../api/postApi";
+import { useAuth } from "../context/AuthContext";
 import VoteButtons from "../components/post/VoteButtons";
 
 function timeAgo(dateString) {
@@ -16,10 +17,16 @@ function timeAgo(dateString) {
 
 export default function PostDetailPage() {
   const { id } = useParams();
+  const { user } = useAuth();
+  const navigate = useNavigate();
 
   const [post, setPost] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState("");
+  const [editContent, setEditContent] = useState("");
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     const loadPost = async () => {
@@ -39,6 +46,41 @@ export default function PostDetailPage() {
     };
     loadPost();
   }, [id]);
+
+  const startEdit = () => {
+    setEditTitle(post.title);
+    setEditContent(post.content);
+    setIsEditing(true);
+  };
+
+  const handleSave = async () => {
+    if (editTitle.trim() === "") {
+      alert("Title cannot be empty");
+      return;
+    }
+    setSaving(true);
+    try {
+      const updated = await updatePost(post._id, {
+        title: editTitle,
+        content: editContent,
+      });
+      setPost(updated);
+      setIsEditing(false);
+    } catch (err) {
+      alert(err.userMessage);
+    }
+    setSaving(false);
+  };
+
+  const handleDelete = async () => {
+    if (!window.confirm("Are you sure you want to delete this post?")) return;
+    try {
+      await deletePost(post._id);
+      navigate("/");
+    } catch (err) {
+      alert(err.userMessage);
+    }
+  };
 
   if (loading) {
     return (
@@ -60,6 +102,8 @@ export default function PostDetailPage() {
       </div>
     );
   }
+
+    const isAuthor = user && post.authorId && user._id === post.authorId._id;
 
   return (
     <div className="min-h-screen bg-[#DAE0E6] py-6 px-3">
@@ -94,16 +138,66 @@ export default function PostDetailPage() {
               <span> • {timeAgo(post.createdAt)}</span>
               {post.editedAt && <span> (edited)</span>}
             </div>
+            {isEditing ? (
+              <div>
+                <input
+                  type="text"
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="w-full border border-gray-300 rounded px-3 py-2 mb-2 text-lg font-semibold focus:outline-none focus:border-[#0079D3]"
+                />
+                <textarea
+                  value={editContent}
+                  onChange={(e) => setEditContent(e.target.value)}
+                  rows={6}
+                  className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#0079D3]"
+                />
+                <div className="flex justify-end gap-2 mt-2">
+                  <button
+                    onClick={() => setIsEditing(false)}
+                    className="px-4 py-1.5 rounded-full text-sm font-semibold text-[#0079D3] hover:bg-gray-100 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={handleSave}
+                    disabled={saving}
+                    className="px-4 py-1.5 rounded-full text-sm font-semibold text-white bg-[#0079D3] hover:bg-[#0064b0] disabled:opacity-50 cursor-pointer"
+                  >
+                    {saving ? "Saving..." : "Save"}
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <>
+                <h1 className="text-xl font-semibold text-gray-900 mb-3">{post.title}</h1>
 
-            <h1 className="text-xl font-semibold text-gray-900 mb-3">{post.title}</h1>
+                <p
+                  className={`text-sm whitespace-pre-wrap ${
+                    post.isRemoved ? "text-gray-400 italic" : "text-gray-800"
+                  }`}
+                >
+                  {post.content}
+                </p>
+              </>
+            )}
 
-            <p
-              className={`text-sm whitespace-pre-wrap ${
-                post.isRemoved ? "text-gray-400 italic" : "text-gray-800"
-              }`}
-            >
-              {post.content}
-            </p>
+            {isAuthor && !post.isRemoved && !isEditing && (
+              <div className="flex gap-1 mt-3">
+                <button
+                  onClick={startEdit}
+                  className="px-2 py-1 rounded text-xs font-bold text-gray-500 hover:bg-gray-100 cursor-pointer"
+                >
+                  Edit
+                </button>
+                <button
+                  onClick={handleDelete}
+                  className="px-2 py-1 rounded text-xs font-bold text-gray-500 hover:bg-gray-100 hover:text-red-600 cursor-pointer"
+                >
+                  Delete
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
