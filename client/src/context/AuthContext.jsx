@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { TOKEN_STORAGE_KEY } from "../api/axiosClient";
@@ -22,6 +23,7 @@ export function AuthProvider({ children }) {
   );
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(Boolean(token));
+  const transientRegisterRef = useRef(null);
 
   const clearSession = useCallback(() => {
     localStorage.removeItem(TOKEN_STORAGE_KEY);
@@ -62,8 +64,8 @@ export function AuthProvider({ children }) {
         if (isMounted) {
           setUser(me);
         }
-      } catch {
-        if (isMounted) {
+      } catch (err) {
+        if (isMounted && err?.response?.status === 401) {
           clearSession();
         }
       } finally {
@@ -97,11 +99,65 @@ export function AuthProvider({ children }) {
   }, []);
 
   const register = useCallback(async ({ username, email, password }) => {
-    const data = await registerUser({ username, email, password });
-    localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
-    setToken(data.token);
-    setUser({ ...data, joinedCommunities: [] });
-    return data;
+    const normalizedUsername =
+      typeof username === "string" ? username.trim().toLowerCase() : "";
+    const normalizedEmail =
+      typeof email === "string" ? email.trim().toLowerCase() : "";
+
+    const applySession = (data) => {
+      localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+      setToken(data.token);
+      setUser({
+        ...data,
+        joinedCommunities: Array.isArray(data.joinedCommunities)
+          ? data.joinedCommunities
+          : [],
+      });
+      return data;
+    };
+
+    const tryRecoverCreatedAccount = async () => {
+      try {
+        const loginData = await loginUser({ email: normalizedEmail, password });
+        if (
+          loginData?.token &&
+          loginData?.username?.toLowerCase() === normalizedUsername
+        ) {
+          transientRegisterRef.current = null;
+          return applySession(loginData);
+        }
+      } catch {
+        // Recovery probe failed; surface original registration error
+      }
+      return null;
+    };
+
+    try {
+      const data = await registerUser({ username, email, password });
+      transientRegisterRef.current = null;
+      return applySession(data);
+    } catch (err) {
+      const isTransient = !err.response || err.response.status >= 500;
+      const isConflictAfterTransient =
+        err.response?.status === 409 &&
+        transientRegisterRef.current?.username === normalizedUsername &&
+        transientRegisterRef.current?.email === normalizedEmail;
+
+      if (isTransient) {
+        transientRegisterRef.current = {
+          username: normalizedUsername,
+          email: normalizedEmail,
+        };
+        await new Promise((resolve) => setTimeout(resolve, 350));
+        const recovered = await tryRecoverCreatedAccount();
+        if (recovered) return recovered;
+      } else if (isConflictAfterTransient) {
+        const recovered = await tryRecoverCreatedAccount();
+        if (recovered) return recovered;
+      }
+
+      throw err;
+    }
   }, []);
 
   const logout = useCallback(() => {
