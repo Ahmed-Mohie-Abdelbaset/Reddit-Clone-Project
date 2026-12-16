@@ -1,5 +1,6 @@
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import Navbar from "./components/layout/Navbar";
+import Sidebar from "./components/layout/Sidebar";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import LoginPage from "./pages/LoginPage";
 import ProfilePage from "./pages/ProfilePage";
@@ -8,6 +9,7 @@ import SearchResultsPage from "./pages/SearchResultsPage";
 import PostDetailPage from "./pages/PostDetailPage";
 import HomeFeedPage from "./pages/HomeFeedPage";
 import CreatePostPage from "./pages/CreatePostPage";
+import CreateCommunityPage from "./pages/CreateCommunityPage";
 import CommunityPage from "./pages/CommunityPage";
 
 /**
@@ -87,13 +89,19 @@ function RoutePlaceholder({ title, subtitle }) {
   );
 }
 
-export default function App() {
-  return (
-    <BrowserRouter>
-      <AuthProvider>
-        <div className="min-h-screen bg-[#DAE0E6] text-gray-900">
-          <Navbar />
+function AppShell() {
+  const location = useLocation();
+  const hideSidebar =
+    location.pathname === "/login" || location.pathname === "/register";
 
+  return (
+    <div className="min-h-screen bg-[#DAE0E6] text-gray-900">
+      <Navbar />
+
+      <div className="flex items-start">
+        {!hideSidebar && <Sidebar />}
+
+        <div className="min-w-0 flex-1">
           <Routes>
             {/* Auth & User routes (Implemented) */}
             <Route path="/login" element={<LoginPage />} />
@@ -108,10 +116,7 @@ export default function App() {
               path="/communities/create"
               element={
                 <ProtectedRoute>
-                  <RoutePlaceholder
-                    title="Create a Community"
-                    subtitle="Ready for Community teammate to mount <CreateCommunityPage />."
-                  />
+                  <CreateCommunityPage />
                 </ProtectedRoute>
               }
             />
@@ -148,6 +153,16 @@ export default function App() {
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </div>
+      </div>
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppShell />
       </AuthProvider>
     </BrowserRouter>
   );
