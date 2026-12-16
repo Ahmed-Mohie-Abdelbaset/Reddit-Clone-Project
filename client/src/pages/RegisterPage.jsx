@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { getFriendlyErrorMessage } from "../utils/errorMessage";
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_]*$/;
 
@@ -14,6 +15,7 @@ export default function RegisterPage() {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
+  const [isConflict, setIsConflict] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   if (!authLoading && isAuthenticated) {
@@ -23,6 +25,7 @@ export default function RegisterPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
+    setIsConflict(false);
 
     const trimmedUsername = username.trim().toLowerCase();
     const trimmedEmail = email.trim().toLowerCase();
@@ -63,10 +66,12 @@ export default function RegisterPage() {
       });
       navigate(`/u/${created.username}`, { replace: true });
     } catch (err) {
+      setIsConflict(err.response?.status === 409);
       setError(
-        err.userMessage ||
-          err.response?.data?.message ||
+        getFriendlyErrorMessage(
+          err,
           "Could not create account. Please try again."
+        )
       );
     } finally {
       setSubmitting(false);
@@ -109,7 +114,18 @@ export default function RegisterPage() {
                 clipRule="evenodd"
               />
             </svg>
-            <span>{error}</span>
+            <div className="flex-1">
+              <p>{error}</p>
+              {isConflict && (
+                <Link
+                  to="/login"
+                  state={{ email: email.trim().toLowerCase() }}
+                  className="mt-1 inline-block font-semibold text-[#0079D3] hover:underline"
+                >
+                  Log in with this email instead &rarr;
+                </Link>
+              )}
+            </div>
           </div>
         )}
 
