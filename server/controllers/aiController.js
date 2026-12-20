@@ -133,7 +133,43 @@ const summarizePost = async (req, res) => {
       generatedAt,
     });
   } catch (error) {
-    console.error("AI summarization failed during", stage);
+    if (stage === "provider") {
+      const redactSensitiveValues = (value) => {
+        let detail = String(value);
+        const apiKey = process.env.AI_API_KEY?.trim();
+        if (apiKey) detail = detail.split(apiKey).join("[REDACTED]");
+        return detail
+          .replace(/\bBearer\s+[^\s"'`,;}\]]+/gi, "Bearer [REDACTED]")
+          .replace(/\bhf_[A-Za-z0-9]{20,}\b/g, "[REDACTED]")
+          .replace(
+            /\b(authorization|proxy-authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi,
+            "$1: [REDACTED]"
+          )
+          .replace(
+            /\b((?:api[_-]?key|token|secret|password)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi,
+            "$1[REDACTED]"
+          );
+      };
+      const cause = error?.cause;
+
+      console.error("AI summarization failed during", stage, {
+        name:
+          error?.name == null
+            ? undefined
+            : redactSensitiveValues(error.name),
+        message:
+          error?.message == null && typeof error !== "string"
+            ? undefined
+            : redactSensitiveValues(error?.message ?? error),
+        status: error?.status ?? error?.statusCode ?? error?.response?.status,
+        cause:
+          cause == null
+            ? undefined
+            : redactSensitiveValues(cause?.message ?? cause),
+      });
+    } else {
+      console.error("AI summarization failed during", stage);
+    }
 
     if (stage === "provider") {
       if (error?.name === "AbortError" || error?.name === "TimeoutError") {
