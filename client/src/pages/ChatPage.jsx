@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { io } from "socket.io-client";
 import ConversationList from "../components/chat/ConversationList";
 import ChatWindow from "../components/chat/ChatWindow";
@@ -9,6 +10,7 @@ import {
   sendMessage,
 } from "../api/chatApi";
 import { searchProfiles } from "../api/searchApi";
+import { getUserProfile } from "../api/authApi";
 import { useAuth } from "../context/AuthContext";
 
 const SOCKET_URL =
@@ -19,6 +21,8 @@ const SOCKET_URL =
 
 export default function ChatPage() {
   const { user, token } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedUsername = searchParams.get("user")?.trim() || "";
   const [conversations, setConversations] = useState([]);
   const [selectedUser, setSelectedUser] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -56,6 +60,29 @@ export default function ChatPage() {
   }, []);
 
   useEffect(() => {
+    if (loading || !requestedUsername) return undefined;
+    let active = true;
+
+    const openRequestedConversation = async () => {
+      try {
+        const partner = await getUserProfile(requestedUsername);
+        if (active) {
+          await openConversation(partner);
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.userMessage || "Unable to load user profile");
+        }
+      }
+    };
+
+    openRequestedConversation();
+    return () => {
+      active = false;
+    };
+  }, [loading, requestedUsername]);
+
+  useEffect(() => {
     if (!token) return undefined;
     const socket = io(SOCKET_URL, {
       auth: { token },
@@ -83,19 +110,33 @@ export default function ChatPage() {
       }
     });
     socket.on("chat:message", (message) => {
-      const senderId =
-        typeof message.senderId === "object" ? message.senderId._id : message.senderId;
-      const receiverId =
-        typeof message.receiverId === "object"
-          ? message.receiverId._id
-          : message.receiverId;
-      const partnerId = String(senderId) === String(user?._id) ? receiverId : senderId;
+      const getId = (value) =>
+        value && typeof value === "object"
+          ? value._id ?? value.id ?? value
+          : value;
+      const senderId = getId(message.senderId);
+      const receiverId = getId(message.receiverId);
+      const currentUserId = user?._id == null ? "" : String(user._id);
+      if (
+        !currentUserId ||
+        senderId == null ||
+        receiverId == null ||
+        String(receiverId) !== currentUserId
+      ) {
+        return;
+      }
+
+      const senderIsCurrentUser = String(senderId) === currentUserId;
+      const partnerId = senderIsCurrentUser ? receiverId : senderId;
+      const partnerReference = senderIsCurrentUser
+        ? message.receiverId
+        : message.senderId;
       const partner =
-        typeof message.senderId === "object" && String(senderId) !== String(user?._id)
-          ? message.senderId
-          : typeof message.receiverId === "object"
-            ? message.receiverId
-            : null;
+        partnerReference &&
+        typeof partnerReference === "object" &&
+        partnerReference.username
+          ? partnerReference
+          : null;
 
       const activePartner = selectedUserRef.current;
       const conversationIsOpen =
@@ -126,7 +167,7 @@ export default function ChatPage() {
           (item) => String(item.user._id) !== String(partnerId)
         );
         const unread =
-          String(senderId) === String(user?._id)
+          senderIsCurrentUser
             ? 0
             : selectedUserRef.current &&
                 String(selectedUserRef.current._id) === String(partnerId)
@@ -189,6 +230,9 @@ export default function ChatPage() {
     selectedUserRef.current = null;
     messageRequestRef.current += 1;
     setSelectedUser(null);
+    if (requestedUsername) {
+      setSearchParams({}, { replace: true });
+    }
   };
 
   const handleSend = async (content) => {

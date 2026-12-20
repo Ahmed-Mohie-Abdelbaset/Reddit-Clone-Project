@@ -1,15 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 
-const inferenceMock = vi.hoisted(() => ({ summarization: vi.fn() }));
-
-vi.mock("@huggingface/inference", () => ({
-  InferenceClient: class {
-    summarization(...args) {
-      return inferenceMock.summarization(...args);
-    }
-  },
-}));
+const fetchMock = vi.hoisted(() => vi.fn());
 
 import aiController from "../controllers/aiController.js";
 
@@ -27,7 +19,15 @@ function makeResponse() {
 describe("summarizePost", () => {
   beforeEach(() => {
     vi.stubEnv("AI_API_KEY", "test-key");
-    inferenceMock.summarization.mockReset();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockReset();
+    fetchMock.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: vi.fn().mockResolvedValue({
+        candidates: [{ content: { parts: [{ text: "Generated summary" }] } }],
+      }),
+    });
     vi.spyOn(Post, "findById").mockResolvedValue({
       _id: postId,
       title: "Test post",
@@ -36,14 +36,12 @@ describe("summarizePost", () => {
       aiSummary: {},
     });
     vi.spyOn(Post, "findOneAndUpdate").mockResolvedValue({});
-    inferenceMock.summarization.mockResolvedValue({
-      summary_text: "Generated summary",
-    });
   });
 
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("generates and stores a summary", async () => {
@@ -64,6 +62,28 @@ describe("summarizePost", () => {
     expect(res.json).toHaveBeenCalledWith(
       expect.objectContaining({ summary: "Generated summary", cached: false })
     );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+      expect.objectContaining({
+        method: "POST",
+        headers: {
+          "x-goog-api-key": "test-key",
+          "Content-Type": "application/json",
+        },
+      })
+    );
+    const requestBody = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(requestBody.systemInstruction.parts[0].text).toBe(
+      "Summarize the post accurately in a concise paragraph. Include its main point and omit unnecessary details."
+    );
+    expect(requestBody.contents[0].parts[0].text).toBe(
+      "Title: Test post\n\nContent: A longer piece of content to summarize."
+    );
+    expect(requestBody.generationConfig).toEqual({
+      maxOutputTokens: 100,
+      temperature: 0.2,
+      thinkingConfig: { thinkingLevel: "low" },
+    });
   });
 
   it("returns a valid cached summary without calling the provider", async () => {
@@ -77,7 +97,7 @@ describe("summarizePost", () => {
 
     await summarizePost({ params: { id: postId } }, res);
 
-    expect(inferenceMock.summarization).not.toHaveBeenCalled();
+    expect(fetchMock).not.toHaveBeenCalled();
     expect(Post.findOneAndUpdate).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(200);
     expect(res.json).toHaveBeenCalledWith({
@@ -88,8 +108,14 @@ describe("summarizePost", () => {
   });
 
   it("returns an error when the AI provider fails", async () => {
-    inferenceMock.summarization.mockRejectedValueOnce(new Error("provider failed"));
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 429,
+      json: vi.fn().mockResolvedValue({
+        error: { message: "x-goog-api-key: test-key" },
+      }),
+    });
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = makeResponse();
 
     await summarizePost({ params: { id: postId } }, res);
@@ -98,5 +124,15 @@ describe("summarizePost", () => {
     expect(res.json).toHaveBeenCalledWith({
       message: "AI service could not generate a summary",
     });
+    expect(logError).toHaveBeenCalledWith(
+      "AI summarization failed during",
+      "provider",
+      expect.objectContaining({
+        name: "GoogleApiError",
+        message: "x-goog-api-key: [REDACTED]",
+        status: 429,
+      })
+    );
+    expect(JSON.stringify(logError.mock.calls)).not.toContain("test-key");
   });
 });

@@ -2,8 +2,9 @@ const mongoose = require("mongoose");
 const Post = require("../models/Post");
 
 // Fares has modified this code
-const MODEL = "facebook/bart-large-cnn";
-const INFERENCE_TIMEOUT_MS = 30000;
+const MODEL = "gemini-3.8-flash";
+const INFERENCE_TIMEOUT_MS = 20 * 60 * 1000;
+const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
 const hasValidCachedSummary = (aiSummary) =>
   typeof aiSummary?.text === "string" &&
@@ -55,8 +56,6 @@ const summarizePost = async (req, res) => {
 
     stage = "provider";
     try {
-      const { InferenceClient } = await import("@huggingface/inference");
-      const hf = new InferenceClient(apiKey);
       const timeoutPromise = new Promise((resolve, reject) => {
         timeout = setTimeout(() => {
           abortController.abort();
@@ -67,30 +66,64 @@ const summarizePost = async (req, res) => {
       });
 
       result = await Promise.race([
-        hf.summarization(
-          {
-            model: MODEL,
-            inputs: textToSummarize,
-            parameters: {
-              truncation: "only_first",
-              generate_parameters: {
-                max_length: 100,
-              },
+        (async () => {
+          const response = await fetch(GEMINI_API_URL, {
+            method: "POST",
+            headers: {
+              "x-goog-api-key": apiKey,
+              "Content-Type": "application/json",
             },
-          },
-          {
+            body: JSON.stringify({
+              systemInstruction: {
+                parts: [
+                  {
+                    text: "Summarize the post accurately in a concise paragraph. Include its main point and omit unnecessary details.",
+                  },
+                ],
+              },
+              contents: [
+                {
+                  role: "user",
+                  parts: [{ text: textToSummarize }],
+                },
+              ],
+              generationConfig: {
+                maxOutputTokens: 100,
+                temperature: 0.2,
+                thinkingConfig: {
+                  thinkingLevel: "low",
+                },
+              },
+            }),
             signal: abortController.signal,
-            retry_on_error: false,
+          });
+          const responseBody = await response.json();
+
+          if (!response.ok) {
+            const error = new Error(
+              responseBody?.error?.message ||
+                `Gemini request failed with HTTP ${response.status}`
+            );
+            error.name = "GoogleApiError";
+            error.status = response.status;
+            throw error;
           }
-        ),
+
+          return responseBody;
+        })(),
         timeoutPromise,
       ]);
     } finally {
       clearTimeout(timeout);
     }
 
-    const summary =
-      typeof result?.summary_text === "string" ? result.summary_text.trim() : "";
+    const summary = Array.isArray(result?.candidates?.[0]?.content?.parts)
+      ? result.candidates[0].content.parts
+          .map((part) => part.text)
+          .filter((text) => typeof text === "string")
+          .join("")
+          .trim()
+      : "";
 
     if (!summary) {
       return res.status(502).json({
@@ -142,11 +175,11 @@ const summarizePost = async (req, res) => {
           .replace(/\bBearer\s+[^\s"'`,;}\]]+/gi, "Bearer [REDACTED]")
           .replace(/\bhf_[A-Za-z0-9]{20,}\b/g, "[REDACTED]")
           .replace(
-            /\b(authorization|proxy-authorization)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi,
+            /\b(authorization|proxy-authorization)\s*[:=]\s*[^,;}\r\n]*/gi,
             "$1: [REDACTED]"
           )
           .replace(
-            /\b((?:api[_-]?key|token|secret|password)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}\]]+)/gi,
+            /\b((?:api[_-]?key|token|secret|password)\s*[:=]\s*)(?:"[^"]*"|'[^']*'|\[[^\]]*\]|[^\s,;}]+)/gi,
             "$1[REDACTED]"
           );
       };

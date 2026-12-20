@@ -1,5 +1,6 @@
 import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMock = vi.hoisted(() => ({
@@ -30,6 +31,7 @@ vi.mock("../api/chatApi", () => ({
   sendMessage: vi.fn(),
 }));
 vi.mock("../api/searchApi", () => ({ searchProfiles: vi.fn() }));
+vi.mock("../api/authApi", () => ({ getUserProfile: vi.fn() }));
 
 import {
   getConversations,
@@ -37,10 +39,20 @@ import {
   markMessagesAsRead,
   sendMessage,
 } from "../api/chatApi";
+import { getUserProfile } from "../api/authApi";
 import ChatPage from "../pages/ChatPage";
 
 const alice = { _id: "u2", username: "alice" };
 const bob = { _id: "u3", username: "bob" };
+const charlie = { _id: "u4", username: "charlie" };
+
+function renderChatPage(initialEntry = "/chat") {
+  return render(
+    <MemoryRouter initialEntries={[initialEntry]}>
+      <ChatPage />
+    </MemoryRouter>
+  );
+}
 
 function message(_id, senderId, receiverId, content, isRead = false) {
   return {
@@ -75,6 +87,7 @@ describe("ChatPage", () => {
     getMessages.mockResolvedValue({ messages: [] });
     markMessagesAsRead.mockResolvedValue({});
     sendMessage.mockResolvedValue(message("sent-1", "u1", "u2", "Hello"));
+    getUserProfile.mockResolvedValue(charlie);
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
       configurable: true,
       value: vi.fn(),
@@ -83,7 +96,7 @@ describe("ChatPage", () => {
 
   it("sends and receives messages, marks an open conversation read, and updates receipts", async () => {
     const user = userEvent.setup();
-    render(<ChatPage />);
+    renderChatPage();
 
     await user.click(await screen.findByRole("button", { name: /u\/alice/ }));
     await screen.findByPlaceholderText("Message u/alice");
@@ -120,7 +133,7 @@ describe("ChatPage", () => {
       username === "alice" ? aliceRequest.promise : bobRequest.promise
     );
     const user = userEvent.setup();
-    render(<ChatPage />);
+    renderChatPage();
 
     await user.click(await screen.findByRole("button", { name: /u\/alice/ }));
     await user.click(screen.getByRole("button", { name: /u\/bob/ }));
@@ -145,7 +158,7 @@ describe("ChatPage", () => {
 
   it("returns to the conversation list from an open chat", async () => {
     const user = userEvent.setup();
-    render(<ChatPage />);
+    renderChatPage();
 
     await user.click(await screen.findByRole("button", { name: /u\/alice/ }));
     await screen.findByPlaceholderText("Message u/alice");
@@ -154,5 +167,29 @@ describe("ChatPage", () => {
 
     expect(screen.queryByPlaceholderText("Message u/alice")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /u\/alice/ })).toBeInTheDocument();
+  });
+
+  it("opens a new conversation requested by a profile link", async () => {
+    renderChatPage("/chat?user=charlie");
+
+    expect(await screen.findByPlaceholderText("Message u/charlie")).toBeInTheDocument();
+    expect(getUserProfile).toHaveBeenCalledWith("charlie");
+    expect(getMessages).toHaveBeenCalledWith("charlie");
+  });
+
+  it("uses the sender as the partner when socket message IDs have mixed shapes", async () => {
+    renderChatPage();
+    await screen.findByRole("button", { name: /u\/alice/ });
+
+    await act(async () => {
+      socketState.handlers["chat:message"](
+        message("mixed-1", "u2", authMock.user, "Incoming from Alice")
+      );
+    });
+
+    expect(screen.getByRole("button", { name: /u\/alice/ })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /u\/current/ })
+    ).not.toBeInTheDocument();
   });
 });
