@@ -946,7 +946,7 @@
             "BearerAuth": []
           }
         ],
-        "description": "Uses Hugging Face facebook/bart-large-cnn. The summary is cached on the post until its text is edited.",
+        "description": "Uses Hugging Face facebook/bart-large-cnn. The summary is cached on the post until its title or content is edited. Long inputs are truncated to the model's supported input length.",
         "parameters": [
           {
             "name": "id",
@@ -982,7 +982,7 @@
             }
           },
           "400": {
-            "description": "Invalid id, removed post, or post has no content",
+            "description": "Invalid id or post has no content",
             "content": {
               "application/json": {
                 "schema": {
@@ -997,8 +997,28 @@
           "404": {
             "$ref": "#/components/responses/NotFound"
           },
+          "409": {
+            "description": "Post changed while the summary was being generated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "502": {
-            "description": "AI returned an empty summary",
+            "description": "AI provider failed or returned an unusable summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "AI provider request timed out",
             "content": {
               "application/json": {
                 "schema": {
@@ -1009,6 +1029,16 @@
           },
           "503": {
             "description": "AI_API_KEY is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Summary request could not be processed",
             "content": {
               "application/json": {
                 "schema": {

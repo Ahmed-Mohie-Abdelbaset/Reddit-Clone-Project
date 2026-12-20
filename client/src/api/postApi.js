@@ -48,3 +48,9 @@ export const deletePost = async (postId) => {
   const response = await axiosClient.delete(`/posts/${postId}`);
   return response.data;
 };
+
+// Fares has modified this code
+export const summarizePost = async (postId) => {
+  const response = await axiosClient.post(`/posts/${postId}/summarize`);
+  return response.data;
+};

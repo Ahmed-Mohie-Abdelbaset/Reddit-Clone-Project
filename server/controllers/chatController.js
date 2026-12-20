@@ -158,7 +158,8 @@ const sendMessage = async (req, res) => {
     const message = await Message.create({
       senderId: senderId,
       receiverId: receiver._id,
-      content: content
+      // Fares has modified this code
+      content: content.trim()
     });
 
     // Populate sender and receiver information
@@ -206,6 +207,12 @@ const markAsRead = async (req, res) => {
         isRead: true
       }
     );
+
+    const io = req.app.get("io");
+    // Fares has modified this code
+    io?.to(otherUser._id.toString()).emit("chat:read", {
+      readerId: userId
+    });
 
     res.status(200).json({
       message: "Messages marked as read"

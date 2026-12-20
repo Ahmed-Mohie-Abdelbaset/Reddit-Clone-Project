@@ -3,6 +3,8 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { deletePost, getPost, updatePost } from "../api/postApi";
 import { useAuth } from "../context/AuthContext";
 import VoteButtons from "../components/post/VoteButtons";
+// Fares has modified this code
+import AISummaryBox from "../components/post/AISummaryBox";
 
 function timeAgo(dateString) {
   const seconds = Math.floor((Date.now() - new Date(dateString)) / 1000);
@@ -179,6 +181,14 @@ export default function PostDetailPage() {
                 >
                   {post.content}
                 </p>
+                {/* Fares has modified this code */}
+                {!post.isRemoved && (
+                  <AISummaryBox
+                    postId={post._id}
+                    initialSummary={post.aiSummary}
+                    initialGeneratedAt={post.aiSummary?.generatedAt}
+                  />
+                )}
               </>
             )}
 

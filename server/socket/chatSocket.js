@@ -46,19 +46,13 @@ const initializeChatSocket = (io) => {
         }
 
         // Check if message is empty
-            if (
-        typeof content !== "string" ||
-        !content.trim() ||
-        content.length > 5000
-      ) {
-       if (
+        if (
           typeof content !== "string" ||
           !content.trim() ||
           content.length > 5000
         ) {
           return;
         }
-      }
 
         // Find the receiver
         const receiver = await User.findById(receiverId);
@@ -71,7 +65,8 @@ const initializeChatSocket = (io) => {
         const message = await Message.create({
           senderId: socket.userId,
           receiverId: receiver._id,
-          content: content
+          // Fares has modified this code
+          content: content.trim()
         });
 
         // Get sender and receiver information

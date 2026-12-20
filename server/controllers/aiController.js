@@ -1,104 +1,155 @@
-
 const mongoose = require("mongoose");
 const Post = require("../models/Post");
 
-const summarizePost = async (req, res, next) => {
+// Fares has modified this code
+const MODEL = "facebook/bart-large-cnn";
+const INFERENCE_TIMEOUT_MS = 30000;
+
+const hasValidCachedSummary = (aiSummary) =>
+  typeof aiSummary?.text === "string" &&
+  aiSummary.text.trim().length > 0 &&
+  aiSummary.generatedAt instanceof Date &&
+  !Number.isNaN(aiSummary.generatedAt.getTime());
+
+const summarizePost = async (req, res) => {
+  let stage = "database";
+
   try {
     const { id } = req.params;
 
-    // 1. Validate post ID
-    if (!mongoose.isValidObjectId(id)) {
-      return res.status(400).json({
-        message: "Invalid post ID",
-      });
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      return res.status(400).json({ message: "Invalid post ID" });
     }
 
-    // 2. Find the post
     const post = await Post.findById(id);
 
-    if (!post) {
-      return res.status(404).json({
-        message: "Post not found",
-      });
+    if (!post || post.isRemoved) {
+      return res.status(404).json({ message: "Post not found" });
     }
 
-    // 3. Don't summarize removed posts
-    if (post.isRemoved) {
-      return res.status(400).json({
-        message: "Cannot summarize a removed post",
-      });
-    }
-
-    // 4. Check if a cached summary already exists
-    if (post.aiSummary?.text) {
+    if (hasValidCachedSummary(post.aiSummary)) {
       return res.status(200).json({
-        summary: post.aiSummary.text,
+        summary: post.aiSummary.text.trim(),
         cached: true,
         generatedAt: post.aiSummary.generatedAt,
       });
     }
 
-    // 5. Check if Hugging Face API key exists
-    if (!process.env.AI_API_KEY) {
-      return res.status(503).json({
-        message: "AI service is not configured yet",
-      });
-    }
-
-    // 6. Prepare the post content
     if (!post.content || !post.content.trim()) {
       return res.status(400).json({
         message: "This post has no content to summarize",
       });
     }
 
-    const textToSummarize =
-      `Title: ${post.title}\n\nContent: ${post.content}`;
-
-    // 7. Connect to Hugging Face
-    const { InferenceClient } = await import("@huggingface/inference");
-
-    const hf = new InferenceClient(process.env.AI_API_KEY);
-
-    // 8. Generate summary
-    const result = await hf.summarization({
-      model: "facebook/bart-large-cnn",
-      inputs: textToSummarize,
-      parameters: {
-        max_length: 100,
-      },
-    });
-
-    const summary = result.summary_text;
-
-    if (!summary || !summary.trim()) {
-      throw new Error("AI returned an empty summary");
+    const apiKey = process.env.AI_API_KEY?.trim();
+    if (!apiKey) {
+      return res.status(503).json({
+        message: "AI service is not configured yet",
+      });
     }
 
-    // 9. Save summary in MongoDB
-    post.aiSummary.text = summary;
-    post.aiSummary.generatedAt = new Date();
+    const textToSummarize = `Title: ${post.title}\n\nContent: ${post.content}`;
+    const abortController = new AbortController();
+    let timeout;
+    let result;
 
-    await post.save();
+    stage = "provider";
+    try {
+      const { InferenceClient } = await import("@huggingface/inference");
+      const hf = new InferenceClient(apiKey);
+      const timeoutPromise = new Promise((resolve, reject) => {
+        timeout = setTimeout(() => {
+          abortController.abort();
+          const error = new Error("AI summarization timed out");
+          error.name = "TimeoutError";
+          reject(error);
+        }, INFERENCE_TIMEOUT_MS);
+      });
 
-    // 10. Return generated summary
-    res.status(200).json({
-      summary: summary,
-      cached: false,
-      generatedAt: post.aiSummary.generatedAt,
-    });
+      result = await Promise.race([
+        hf.summarization(
+          {
+            model: MODEL,
+            inputs: textToSummarize,
+            parameters: {
+              truncation: "only_first",
+              generate_parameters: {
+                max_length: 100,
+              },
+            },
+          },
+          {
+            signal: abortController.signal,
+            retry_on_error: false,
+          }
+        ),
+        timeoutPromise,
+      ]);
+    } finally {
+      clearTimeout(timeout);
+    }
 
-  } catch (error) {
-    console.error("AI summarization error:", error.message);
+    const summary =
+      typeof result?.summary_text === "string" ? result.summary_text.trim() : "";
 
-    if (error.message === "AI returned an empty summary") {
+    if (!summary) {
       return res.status(502).json({
         message: "AI could not generate a summary",
       });
     }
 
-    // Pass database and unexpected errors to existing error handler
-    next(error);
+    const generatedAt = new Date();
+    stage = "database";
+    const savedPost = await Post.findOneAndUpdate(
+      {
+        _id: post._id,
+        title: post.title,
+        content: post.content,
+        isRemoved: { $ne: true },
+      },
+      {
+        $set: {
+          "aiSummary.text": summary,
+          "aiSummary.generatedAt": generatedAt,
+        },
+      },
+      { new: true, runValidators: true }
+    );
+
+    if (!savedPost) {
+      const currentPost = await Post.findById(post._id);
+      if (!currentPost || currentPost.isRemoved) {
+        return res.status(404).json({ message: "Post not found" });
+      }
+
+      return res.status(409).json({
+        message: "Post changed while the summary was being generated. Please retry.",
+      });
+    }
+
+    return res.status(200).json({
+      summary,
+      cached: false,
+      generatedAt,
+    });
+  } catch (error) {
+    console.error("AI summarization failed during", stage);
+
+    if (stage === "provider") {
+      if (error?.name === "AbortError" || error?.name === "TimeoutError") {
+        return res.status(504).json({
+          message: "AI summarization timed out",
+        });
+      }
+
+      return res.status(502).json({
+        message: "AI service could not generate a summary",
+      });
+    }
+
+    return res.status(500).json({
+      message: "Unable to process the summary request",
+    });
   }
 };
 

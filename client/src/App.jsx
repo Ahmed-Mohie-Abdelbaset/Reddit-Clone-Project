@@ -11,6 +11,8 @@ import HomeFeedPage from "./pages/HomeFeedPage";
 import CreatePostPage from "./pages/CreatePostPage";
 import CreateCommunityPage from "./pages/CreateCommunityPage";
 import CommunityPage from "./pages/CommunityPage";
+// Fares has modified this code
+import ChatPage from "./pages/ChatPage";
 
 /**
  * Reusable route guard for pages that require a logged-in user
@@ -142,10 +144,8 @@ function AppShell() {
               path="/chat"
               element={
                 <ProtectedRoute>
-                  <RoutePlaceholder
-                    title="Reddit Chat"
-                    subtitle="Pending <ChatPage /> from Chat subteam."
-                  />
+                  {/* Fares has modified this code */}
+                  <ChatPage />
                 </ProtectedRoute>
               }
             />
