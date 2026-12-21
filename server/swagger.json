@@ -1772,13 +1772,13 @@
         "tags": [
           "Search"
         ],
-        "summary": "Search posts by title or content (newest first, removed posts hidden)",
+        "summary": "Search posts by title (newest first, removed posts hidden)",
         "parameters": [
           {
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "Search text matched against the title and content, at most 300 characters. Empty returns no items; longer returns 400.",
+            "description": "Search text matched against the title, at most 300 characters. Empty returns no items; longer returns 400.",
             "schema": {
               "type": "string",
               "maxLength": 300
@@ -1899,13 +1899,13 @@
         "tags": [
           "Search"
         ],
-        "summary": "Search communities by name or description (most members first)",
+        "summary": "Search communities by name (most members first)",
         "parameters": [
           {
             "name": "q",
             "in": "query",
             "required": false,
-            "description": "Search text matched against the name and description, at most 50 characters. Empty returns no items; longer returns 400.",
+            "description": "Search text matched against the name, at most 50 characters. Empty returns no items; longer returns 400.",
             "schema": {
               "type": "string",
               "maxLength": 50
