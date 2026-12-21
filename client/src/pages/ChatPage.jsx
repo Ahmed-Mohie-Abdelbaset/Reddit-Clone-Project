@@ -279,12 +279,14 @@ export default function ChatPage() {
   };
 
   return (
-    <div className="min-h-[calc(100vh-3.5rem)] p-3 sm:p-6">
-      <div className="max-w-5xl mx-auto bg-white rounded-xl border border-gray-200 overflow-hidden flex h-[calc(100vh-7.5rem)] min-h-[24rem]">
-        <div
-          className={`${selectedUser ? "hidden md:flex" : "flex"} flex-col w-full md:w-72 min-w-0 border-r border-gray-200`}
+    <div className="flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden p-3 supports-[height:100dvh]:h-[calc(100dvh-3.5rem)] sm:p-4">
+      <div className="mx-auto flex min-h-0 w-full max-w-5xl flex-1 overflow-hidden rounded-xl border border-gray-200 bg-white">
+        <aside
+          className={`${
+            selectedUser ? "hidden md:flex" : "flex"
+          } min-h-0 w-full shrink-0 flex-col border-r border-gray-200 bg-white md:w-72`}
         >
-          <form onSubmit={handleSearch} className="p-3 border-b border-gray-200">
+          <form onSubmit={handleSearch} className="shrink-0 border-b border-gray-200 p-3">
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -293,13 +295,13 @@ export default function ChatPage() {
             />
           </form>
           {searchResults.length > 0 && (
-            <div className="border-b border-gray-200">
+            <div className="max-h-48 shrink-0 overflow-y-auto overscroll-contain border-b border-gray-200">
               {searchResults.map((profile) => (
                 <button
                   type="button"
                   key={profile._id}
                   onClick={() => openConversation(profile)}
-                  className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50"
+                  className="block w-full truncate px-4 py-2 text-left text-sm hover:bg-gray-50"
                 >
                   u/{profile.username}
                 </button>
@@ -307,7 +309,7 @@ export default function ChatPage() {
             </div>
           )}
           {loading ? (
-            <p className="p-4 text-sm text-gray-500">Loading conversations...</p>
+            <p className="shrink-0 p-4 text-sm text-gray-500">Loading conversations...</p>
           ) : (
             <ConversationList
               conversations={conversations}
@@ -315,8 +317,12 @@ export default function ChatPage() {
               onSelect={openConversation}
             />
           )}
-        </div>
-        <div className={`${selectedUser ? "flex" : "hidden md:flex"} flex-1 min-w-0`}>
+        </aside>
+        <div
+          className={`${
+            selectedUser ? "flex" : "hidden md:flex"
+          } min-h-0 min-w-0 flex-1 overflow-hidden`}
+        >
           <ChatWindow
             selectedUser={selectedUser}
             messages={messages}
@@ -330,7 +336,10 @@ export default function ChatPage() {
         </div>
       </div>
       {error && (
-        <div className="max-w-5xl mx-auto mt-2 rounded bg-red-50 border border-red-200 px-3 py-2 text-sm text-red-700">
+        <div
+          role="alert"
+          className="mx-auto mt-2 max-h-24 w-full max-w-5xl shrink-0 overflow-y-auto rounded border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700"
+        >
           {error}
         </div>
       )}

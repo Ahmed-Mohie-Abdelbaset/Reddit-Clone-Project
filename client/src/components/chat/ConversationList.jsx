@@ -1,10 +1,10 @@
 export default function ConversationList({ conversations, selectedUser, onSelect }) {
   return (
-    <aside className="border-r border-gray-200 bg-white w-full md:w-72 shrink-0">
-      <div className="h-14 px-4 flex items-center border-b border-gray-200">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-14 shrink-0 items-center border-b border-gray-200 px-4">
         <h2 className="font-bold text-gray-900">Chats</h2>
       </div>
-      <div className="overflow-y-auto max-h-[calc(100vh-8.5rem)]">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {conversations.length === 0 ? (
           <p className="p-4 text-sm text-gray-500">No conversations yet.</p>
         ) : (
@@ -40,6 +40,6 @@ export default function ConversationList({ conversations, selectedUser, onSelect
           })
         )}
       </div>
-    </aside>
+    </div>
   );
 }
