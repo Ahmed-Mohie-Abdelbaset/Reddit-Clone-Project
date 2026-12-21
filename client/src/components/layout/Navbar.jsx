@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
+import { io } from "socket.io-client";
 
 function UserAvatar({ user, size = "w-8 h-8" }) {
   const [imgError, setImgError] = useState(false);
@@ -30,8 +31,14 @@ function UserAvatar({ user, size = "w-8 h-8" }) {
   );
 }
 
+const SOCKET_URL =
+  import.meta.env.VITE_SOCKET_URL ||
+  (import.meta.env.VITE_API_URL
+    ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, "")
+    : "http://localhost:5000");
+
 export default function Navbar() {
-  const { user, isAuthenticated, logout } = useAuth();
+  const { user, token, isAuthenticated, logout } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -40,6 +47,74 @@ export default function Navbar() {
     location.pathname === "/search" ? searchParams.get("q") || "" : ""
   );
   const [menuOpen, setMenuOpen] = useState(false);
+  const [hasUnreadChat, setHasUnreadChat] = useState(false);
+
+  // 1. Clear the orange dot whenever the user opens /chat
+  useEffect(() => {
+    if (location.pathname.startsWith("/chat")) {
+      setHasUnreadChat(false);
+    }
+  }, [location.pathname]);
+
+  // 2. Listen globally for incoming messages when NOT on /chat
+  useEffect(() => {
+    if (!isAuthenticated || !token || !user?._id) {
+      setHasUnreadChat(false);
+      return undefined;
+    }
+
+    const socket = io(SOCKET_URL, {
+      auth: { token },
+      transports: ["websocket", "polling"],
+    });
+
+    socket.on("chat:message", (message) => {
+      const getId = (val) =>
+        val && typeof val === "object" ? val._id ?? val.id ?? val : val;
+
+      const senderId = String(getId(message.senderId) ?? "");
+      const receiverId = String(getId(message.receiverId) ?? "");
+      const myId = String(user._id);
+
+      // Show orange dot if someone else sent a message to me while I'm not on /chat
+      if (
+        receiverId === myId &&
+        senderId !== myId &&
+        !window.location.pathname.startsWith("/chat")
+      ) {
+        setHasUnreadChat(true);
+      }
+    });
+
+    return () => {
+      socket.off("chat:message");
+      socket.disconnect();
+    };
+  }, [isAuthenticated, token, user?._id]);
+  
+
+  // Clear the orange dot automatically whenever the user opens /chat
+  useEffect(() => {
+    if (location.pathname.startsWith("/chat")) {
+      setHasUnreadChat(false);
+    }
+  }, [location.pathname]);
+
+  // Listen for incoming messages from Subteam 3's socket/chat page
+  useEffect(() => {
+    const handleNewMessage = (event) => {
+      // Only show dot if the user is NOT currently viewing /chat
+      if (!location.pathname.startsWith("/chat")) {
+        const senderId = event?.detail?.senderId;
+        if (!senderId || String(senderId) !== String(user?._id)) {
+          setHasUnreadChat(true);
+        }
+      }
+    };
+
+    window.addEventListener("chat:new-message", handleNewMessage);
+    return () => window.removeEventListener("chat:new-message", handleNewMessage);
+  }, [location.pathname, user?._id]);
   const menuRef = useRef(null);
 
   useEffect(() => {
@@ -167,7 +242,9 @@ export default function Navbar() {
             <Link
               to="/chat"
               title="Chat"
-              className="p-2 rounded-full text-gray-600 hover:bg-gray-100 transition-colors"
+              aria-label={hasUnreadChat ? "Chat (new messages)" : "Chat"}
+              onClick={() => setHasUnreadChat(false)}
+              className="relative p-2 rounded-full text-gray-600 hover:bg-gray-100 transition-colors"
             >
               <svg
                 className="w-5 h-5"
@@ -182,6 +259,13 @@ export default function Navbar() {
                   d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"
                 />
               </svg>
+
+              {hasUnreadChat && (
+                <span
+                  aria-hidden="true"
+                  className="absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-[#FF4500] ring-2 ring-white"
+                />
+              )}
             </Link>
 
             {/* Profile Dropdown */}
