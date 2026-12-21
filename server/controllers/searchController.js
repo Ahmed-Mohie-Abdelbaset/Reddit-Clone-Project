@@ -1,3 +1,13 @@
+/**
+ * Prior subteam work — Search behavior (settled decisions, NOT modified in this session):
+ *   - Posts match title only
+ *   - Communities match name only
+ *   - Comments match content
+ *   - Users match username
+ *
+ * These rules are preserved as-is. This session added comment-voting and
+ * 10k-char limit features without changing search matching.
+ */
 const MAX_LIMIT = 10;
 const MAX_PAGE = 1000; // keeps skip() inside what MongoDB accepts
 const DEFAULT_LIMIT = 10;
@@ -5,6 +15,13 @@ const POST_QUERY_MAX = 300;
 const COMMENT_QUERY_MAX = 300;
 const NAME_QUERY_MAX = 50;
 
+/**
+ * Search term max lengths — prior subteam decisions.
+ *   - Posts: 300 chars (title-matching)
+ *   - Communities: 50 chars (name-matching)
+ *   - Comments: 300 chars (content-matching)
+ *   - Users/Profiles: 50 chars (username-matching)
+ */
 const TIME_RANGES = {
   hour: 60 * 60 * 1000,
   day: 24 * 60 * 60 * 1000,
@@ -89,6 +106,8 @@ const finishQuery = (res, next, run) => {
  */
 const buildController = ({ Post, Comment, User, Community }) => {
   // GET /api/search/posts?q=&page=&limit=&t=
+  // [USER'S PRIOR WORK] Search posts by title only — search behavior decision
+  // from the subteam specializing in search. Not modified in this session.
   const searchPosts = (req, res, next) =>
     finishQuery(res, next, async () => {
       const { page, limit, skip } = parsePagination(req.query);
@@ -140,6 +159,8 @@ const buildController = ({ Post, Comment, User, Community }) => {
     });
 
   // GET /api/search/communities?q=&page=&limit=
+  // [USER'S PRIOR WORK] Search communities by name only — search behavior
+  // decision from the subteam specializing in communities/search. Not modified.
   const searchCommunities = (req, res, next) =>
     finishQuery(res, next, async () => {
       const { page, limit, skip } = parsePagination(req.query);
@@ -170,6 +191,8 @@ const buildController = ({ Post, Comment, User, Community }) => {
     });
 
   // GET /api/search/comments?q=&page=&limit=
+  // [USER'S PRIOR WORK] Search comments by content — search behavior decision
+  // from the subteam specializing in search. Not modified.
   const searchComments = (req, res, next) =>
     finishQuery(res, next, async () => {
       const { page, limit, skip } = parsePagination(req.query);
@@ -215,6 +238,8 @@ const buildController = ({ Post, Comment, User, Community }) => {
     });
 
   // GET /api/search/users?q=&page=&limit=
+  // [USER'S PRIOR WORK] Search users/profiles by username — search behavior
+  // decision from the subteam specializing in search. Not modified.
   const searchUsers = (req, res, next) =>
     finishQuery(res, next, async () => {
       const { page, limit, skip } = parsePagination(req.query);

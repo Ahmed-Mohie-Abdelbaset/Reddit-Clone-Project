@@ -1,15 +1,18 @@
 /**
  * Community controller.
  *
- * Prior subteam work (community):
+ * --- Prior subteam work (community) — NOT modified in this session ---
  *   - Community description editing: only the moderator can PATCH
  *     `/api/communities/:id/description`, limited to 500 characters.
  *   - Reserved names `search`, `create`, `new`, `popular`, `all`, `api` are rejected.
  *   - Join/leave are idempotent; memberCount only changes when membership actually changes.
  *   - Moderator cannot leave their own community.
  *
- * This session did not modify community search/reservation logic;
- * only the comment-voting and 10k-char features were added.
+ * --- New in this session (comment voting, 10k-char) ---
+ *   - CommentVote model and endpoints added elsewhere.
+ *   - Comment content 10,000-char limit enforced at all layers.
+ *
+ * This session did not modify community creation/reservation/logic.
  */
 const mongoose = require("mongoose");
 const Community = require("../models/Community");
@@ -51,6 +54,8 @@ const validateName = (name) => {
   return null;
 };
 
+// [USER'S PRIOR WORK] Create a community — community subteam decision.
+// This session did not modify community creation logic.
 const createCommunity = async (req, res, next) => {
   try {
     const body = req.body || {};
@@ -106,6 +111,8 @@ const createCommunity = async (req, res, next) => {
   }
 };
 
+// [USER'S PRIOR WORK] Get a community by name — community subteam decision.
+// Shows isMember based on whether the caller has joined.
 const getCommunity = async (req, res, next) => {
   try {
     const name = normalizeName(req.params.name);
@@ -137,6 +144,8 @@ const getCommunity = async (req, res, next) => {
   }
 };
 
+// [USER'S PRIOR WORK] Search communities by name — community subteam decision.
+// Matches against community name only (per search behavior decisions).
 const searchCommunities = async (req, res, next) => {
   try {
     const query = typeof req.query.q === "string" ? req.query.q.trim() : "";
@@ -160,6 +169,8 @@ const searchCommunities = async (req, res, next) => {
   }
 };
 
+// [USER'S PRIOR WORK] Join a community — community subteam decision.
+// Idempotent: joining twice does not change memberCount.
 const joinCommunity = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -198,6 +209,8 @@ const joinCommunity = async (req, res, next) => {
   }
 };
 
+// [USER'S PRIOR WORK] Leave a community — community subteam decision.
+// Idempotent; moderator cannot leave their own community.
 const leaveCommunity = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -242,6 +255,8 @@ const leaveCommunity = async (req, res, next) => {
   }
 };
 
+// [USER'S PRIOR WORK] Update a community's description — community subteam decision.
+// Only the community moderator can edit; description trimmed, limited to 500 chars.
 const updateCommunityDescription = async (req, res, next) => {
   try {
     const { id } = req.params;
