@@ -1511,6 +1511,138 @@
         }
       }
     },
+    "/api/comments/{id}/vote": {
+      "post": {
+        "tags": [
+          "Votes"
+        ],
+        "summary": "Upvote, downvote or remove a vote on a comment",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Send 1 (upvote), -1 (downvote), or 0 (remove). Returns 409 if the vote was changed concurrently. The comment's score is updated accordingly.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Comment id",
+            "schema": {
+              "$ref": "#/components/schemas/ObjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "value"
+                ],
+                "properties": {
+                  "value": {
+                    "type": "integer",
+                    "enum": [1, -1, 0],
+                    "description": "1 = upvote, -1 = downvote, 0 = remove vote"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Vote applied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "commentId": {
+                      "$ref": "#/components/schemas/ObjectId"
+                    },
+                    "score": {
+                      "type": "integer"
+                    },
+                    "userVote": {
+                      "type": "integer",
+                      "enum": [1, -1, 0]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        }
+      }
+    },
+    "/api/comments/{id}/my-vote": {
+      "get": {
+        "tags": [
+          "Votes"
+        ],
+        "summary": "Get the logged-in user's vote on a comment",
+        "description": "Authentication is optional. Send a Bearer token to get personalised fields; anonymous requests also work. Anonymous callers get userVote 0.",
+        "security": [
+          {},
+          {
+            "BearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Comment id",
+            "schema": {
+              "$ref": "#/components/schemas/ObjectId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Vote state",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "commentId": {
+                      "$ref": "#/components/schemas/ObjectId"
+                    },
+                    "userVote": {
+                      "type": "integer",
+                      "enum": [1, -1, 0],
+                      "description": "1 = upvote, -1 = downvote, 0 = no vote"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          }
+        }
+      }
+    },
     "/api/chat/unread-count": {
       "get": {
         "tags": [
@@ -2646,6 +2778,30 @@
             "items": {
               "$ref": "#/components/schemas/CommentNode"
             }
+          }
+        }
+      },
+      "CommentVote": {
+        "type": "object",
+        "description": "A single vote on a comment. One per user per comment.",
+        "properties": {
+          "_id": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "userId": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "commentId": {
+            "$ref": "#/components/schemas/ObjectId"
+          },
+          "value": {
+            "type": "integer",
+            "enum": [1, -1],
+            "description": "1 = upvote, -1 = downvote"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },

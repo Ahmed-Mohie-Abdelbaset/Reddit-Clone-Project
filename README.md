@@ -104,7 +104,7 @@ The full contract is in `server/swagger.json`. Summary:
 | Users | `GET /api/users/search?q=`, `GET /api/users/:username`, `PUT /api/users/profile` |
 | Communities | `POST /api/communities`, `GET /api/communities/search?q=`, `GET /api/communities/:name`, `POST /api/communities/:id/join`, `POST /api/communities/:id/leave`, `PATCH /api/communities/:id/description` |
 | Posts | `GET /api/posts`, `POST /api/posts`, `GET /api/posts/:id`, `PUT /api/posts/:id`, `DELETE /api/posts/:id`, `GET /api/communities/:name/posts` |
-| Votes | `POST /api/posts/:id/vote` (value 1, -1 or 0), `GET /api/posts/:id/my-vote` |
+| Votes | `POST /api/posts/:id/vote` (value 1, -1 or 0), `GET /api/posts/:id/my-vote`; also `POST /api/comments/:id/vote`, `GET /api/comments/:id/my-vote` (new) |
 | Comments | `GET /api/posts/:postId/comments`, `POST /api/posts/:postId/comments`, `PUT /api/comments/:id`, `DELETE /api/comments/:id` |
 | AI | `POST /api/posts/:id/summarize` |
 | Chat | `GET /api/chat/unread-count`, `GET /api/chat/conversations`, `GET /api/chat/:username/messages`, `POST /api/chat/:username`, `PUT /api/chat/:username/read` |
@@ -120,8 +120,10 @@ The full contract is in `server/swagger.json`. Summary:
 - Only members of a community can post in it.
 - Deleting a post as its author removes it permanently together with its votes and comments. Deleting it as the community moderator soft-removes it (`isRemoved: true`) and the title and content are shown as `[removed]`.
 - Comments are returned as a nested tree. Removing a comment is a soft removal, so replies stay in place and the text becomes `[removed]`.
-- Voting is concurrency-safe: a user has at most one vote per post, and a conflicting simultaneous change returns `409` so the client can retry.
+- **Comment voting** (new): each comment has an up/down vote row; users can upvote (1), downvote (-1), or remove their vote (0). One vote per user per comment; concurrency-safe with `409` on conflict. The comment's net `score` is displayed beside the arrows; the viewer's `myVote` is highlighted. Anonymous callers see `myVote: 0`.
+- Voting is concurrency-safe: a user has at most one vote per post/comment, and a conflicting simultaneous change returns `409` so the client can retry.
 - Editing a post clears its cached AI summary.
+- Comments have a 10,000-character content limit enforced at all layers (model, controller, client, Swagger).
 
 ## Real-time chat
 
