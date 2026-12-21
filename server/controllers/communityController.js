@@ -1,3 +1,16 @@
+/**
+ * Community controller.
+ *
+ * Prior subteam work (community):
+ *   - Community description editing: only the moderator can PATCH
+ *     `/api/communities/:id/description`, limited to 500 characters.
+ *   - Reserved names `search`, `create`, `new`, `popular`, `all`, `api` are rejected.
+ *   - Join/leave are idempotent; memberCount only changes when membership actually changes.
+ *   - Moderator cannot leave their own community.
+ *
+ * This session did not modify community search/reservation logic;
+ * only the comment-voting and 10k-char features were added.
+ */
 const mongoose = require("mongoose");
 const Community = require("../models/Community");
 const User = require("../models/User");
@@ -247,6 +260,8 @@ const updateCommunityDescription = async (req, res, next) => {
 
     const description = body.description.trim();
 
+    // Only the community moderator can edit the description (prior subteam decision).
+    // Limited to 500 characters; empty/whitespace-only string clears it.
     if (description.length > MAX_DESCRIPTION_LENGTH) {
       res.status(400);
       throw new Error("Description cannot exceed 500 characters");

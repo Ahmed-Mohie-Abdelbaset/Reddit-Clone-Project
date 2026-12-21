@@ -73,8 +73,19 @@ const finishQuery = (res, next, run) => {
 };
 
 /**
- * Build the search handlers with injected models. The real server passes the
- * Mongoose models; tests pass small fakes, so no database is needed.
+ * Build the search handlers with injected models.
+ *
+ * Search behavior (prior decisions, not changed in this session):
+ *   - Posts match title only
+ *   - Communities match name only
+ *   - Comments match content
+ *   - Users match username
+ *
+ * The prior subteam (search) settled these matching rules; they are preserved
+ * here without modification. Only the comment-voting and 10k-char features
+ * were added in this session.
+ *
+ * Real server passes Mongoose models; tests pass small fakes, so no database is needed.
  */
 const buildController = ({ Post, Comment, User, Community }) => {
   // GET /api/search/posts?q=&page=&limit=&t=

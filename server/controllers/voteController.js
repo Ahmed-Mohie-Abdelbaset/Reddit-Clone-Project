@@ -1,3 +1,20 @@
+/**
+ * Vote controller.
+ *
+ * Prior subteam work (post voting, already in the codebase):
+ *   - POST /api/posts/:id/vote  — upvote (1), downvote (-1), remove (0).
+ *   - Concurrency-safe: 409 on duplicate key or concurrent mismatch.
+ *   - GET /api/posts/:id/my-vote  — returns userVote (1/-1/0) or 0 for anonymous.
+ *
+ * New in this session (comment voting):
+ *   - POST /api/comments/:id/vote  — upvote/downvote/remove on comments.
+ *   - GET /api/comments/:id/my-vote  — returns userVote or 0 if anonymous.
+ *   - CommentVote model with unique { userId, commentId } index.
+ *   - Comment score (not post score) is incremented/decremented by diff.
+ *
+ * Both post and comment votes share the same concurrency pattern
+ * (conditional findOneAndUpdate/delete filtered by previous value).
+ */
 const mongoose = require("mongoose");
 const Vote = require("../models/Vote");
 const Post = require("../models/Post");

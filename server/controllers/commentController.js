@@ -1,3 +1,22 @@
+/**
+ * Comment controller.
+ *
+ * Prior subteam work (comment content limit, already in the codebase):
+ *   - 10,000-character maximum on comment content, enforced at all layers:
+ *     Mongoose validator (`maxlength`), controller validation
+ *     (`validateCommentContent`), client `maxLength` prop,
+ *     Swagger `maxLength` schema, database docs.
+ *   - 400 error: "Comment cannot exceed 10000 characters".
+ *
+ * New in this session (comment voting enrichment):
+ *   - `getComments()` now enriches each comment node with `score` and `myVote`
+ *     by querying `CommentVote.find({userId, commentId: {$in: [...]}})`.
+ *   - `CommentVote` model with unique `{userId, commentId}` index.
+ *   - `POST /api/comments/:id/vote` and `GET /api/comments/:id/my-vote` endpoints.
+ *
+ * Both the content limit and the vote enrichment coexist in this file;
+ * the limit is the prior subteam's decision, the vote logic was added here.
+ */
 const canModerate = require("../utils/canModerate");
 const mongoose = require("mongoose");
 const Comment = require("../models/Comment");
