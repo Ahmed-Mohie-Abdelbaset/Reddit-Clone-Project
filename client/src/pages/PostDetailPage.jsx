@@ -3,6 +3,10 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { deletePost, getPost, updatePost } from "../api/postApi";
 import { useAuth } from "../context/AuthContext";
 import VoteButtons from "../components/post/VoteButtons";
+import { addComment, getComments } from "../api/commentAiApi";
+import CommentNode from "../components/comment/CommentNode";
+import CommentForm from "../components/comment/CommentForm";
+import { getCommunityByName } from "../api/communityApi";
 // Fares has modified this code
 import AISummaryBox from "../components/post/AISummaryBox";
 
@@ -29,6 +33,9 @@ export default function PostDetailPage() {
   const [editTitle, setEditTitle] = useState("");
   const [editContent, setEditContent] = useState("");
   const [saving, setSaving] = useState(false);
+  const [comments, setComments] = useState([]);
+  const [commentsError, setCommentsError] = useState("");
+  const [moderatorId, setModeratorId] = useState(null);
 
   useEffect(() => {
     const loadPost = async () => {
@@ -48,6 +55,51 @@ export default function PostDetailPage() {
     };
     loadPost();
   }, [id]);
+
+  useEffect(() => {
+  const loadComments = async () => {
+    try {
+      const data = await getComments(id);
+      setComments(data);
+    } catch (err) {
+      setCommentsError(err.userMessage || "Could not load comments");
+    }
+  };
+  loadComments();
+}, [id]);
+
+const communityName = post?.communityId?.name;
+
+useEffect(() => {
+  if (!communityName) return;
+  let cancelled = false;
+
+  const loadModerator = async () => {
+    try {
+      const data = await getCommunityByName(communityName);
+      const community = data.community || data;
+      const mod = community.moderatorId?._id || community.moderatorId;
+      if (!cancelled) setModeratorId(mod ? String(mod) : null);
+    } catch {
+      if (!cancelled) setModeratorId(null);
+    }
+  };
+
+  loadModerator();
+  return () => {
+    cancelled = true;
+  };
+}, [communityName]);
+
+const reloadComments = async () => {
+  const data = await getComments(id);
+  setComments(data);
+};
+
+const handleAddComment = async (content) => {
+  await addComment(id, { content });
+  await reloadComments();
+};
 
   const startEdit = () => {
     setEditTitle(post.title);
@@ -106,6 +158,7 @@ export default function PostDetailPage() {
   }
 
     const isAuthor = user && post.authorId && user._id === post.authorId._id;
+    const isModerator = Boolean(user && moderatorId && moderatorId === String(user._id));
 
   return (
     <div className="min-h-screen bg-[#DAE0E6] py-6 px-3">
@@ -211,10 +264,34 @@ export default function PostDetailPage() {
           </div>
         </div>
 
-        {/* comments (Subteam 3 will add CommentForm and CommentNode here) */}
+        {/* commentsssssssss */}
         <div className="bg-white rounded border border-gray-300 mt-3 p-4">
           <h2 className="text-sm font-semibold text-gray-900 mb-2">Comments</h2>
-          <p className="text-sm text-gray-500">No comments yet.</p>
+          {user && !post.isRemoved ? (
+  <div className="mb-4">
+    <CommentForm onSubmit={handleAddComment} />
+  </div>
+) : (
+  !post.isRemoved && (
+    <p className="text-sm text-gray-500 mb-4">
+      <Link to="/login" className="text-[#0079D3] hover:underline">Log in</Link> to comment.
+    </p>
+  )
+)}
+          {commentsError && <p className="text-sm text-red-700">{commentsError}</p>}
+          {!commentsError && comments.length === 0 && (
+            <p className="text-sm text-gray-500">No comments yet.</p>
+          )}
+        {comments.map((c) => (
+  <CommentNode
+    key={c._id}
+    comment={c}
+    postId={id}
+    user={user}
+    isModerator={isModerator}
+    onChanged={reloadComments}
+  />
+))}
         </div>
       </div>
     </div>
