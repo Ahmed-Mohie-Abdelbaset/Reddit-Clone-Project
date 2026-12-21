@@ -2,14 +2,15 @@
 
 **CSE 343 Web Development — Fall 2026 · Project Idea 1: Reddit Clone**
 
-MongoDB database accessed through **Mongoose 8** (ODM). The schema consists of **6 collections**:
+MongoDB database accessed through **Mongoose 8** (ODM). The schema consists of **7 collections**:
 
 | Collection | Model | Purpose |
 |---|---|---|
 | `users` | `User` | Accounts, credentials, profile, community memberships |
 | `communities` | `Community` | Subreddits, their moderator and member count |
 | `posts` | `Post` | Posts, cached score, moderation flag, cached AI summary |
-| `comments` | `Comment` | Comments and nested replies (self-referencing tree) |
+| `comments` | `Comment` | Comments (cached score) and nested replies (self-referencing tree) |
+| `commentvotes` | `CommentVote` | One upvote/downvote per user per comment |
 | `votes` | `Vote` | One upvote/downvote per user per post |
 | `messages` | `Message` | Direct messages for the real-time chat |
 
@@ -17,7 +18,8 @@ MongoDB database accessed through **Mongoose 8** (ODM). The schema consists of *
 users ──< posts >── communities
   │          │
   │          ├──< comments >── users
-  │          │        └──< comments (parentCommentId)
+  │          │        ├──< comments (parentCommentId)
+  │          │        └──< commentvotes >── users
   │          └──< votes >── users
   ├──< communities (moderatorId)
   ├──<> communities (joinedCommunities[], embedded M:N)
@@ -42,6 +44,8 @@ erDiagram
     COMMUNITY ||--o{ POST : "contains (communityId)"
     POST ||--o{ COMMENT : "has (postId)"
     POST ||--o{ VOTE : "receives (postId)"
+    COMMENT ||--o{ COMMENTVOTE : "receives (commentId)"
+    USER ||--o{ COMMENTVOTE : "casts (userId)"
     COMMENT ||--o{ COMMENT : "replies (parentCommentId)"
 
     USER {
@@ -87,7 +91,17 @@ erDiagram
         ObjectId authorId FK "refs users"
         ObjectId parentCommentId FK "refs comments, nullable (top-level comment)"
         string content "required, trimmed, max 10000 chars"
+        number score "denormalized comment vote score, default 0"
         boolean isRemoved "soft delete, default false"
+        date createdAt
+        date updatedAt
+    }
+
+    COMMENTVOTE {
+        ObjectId _id PK
+        ObjectId userId FK "refs users"
+        ObjectId commentId FK "refs comments"
+        number value "enum: 1 (upvote) or -1 (downvote)"
         date createdAt
         date updatedAt
     }
@@ -175,12 +189,25 @@ Indexes (feed sorting & filtering):
 | `authorId` | ObjectId | required, ref `User` | |
 | `parentCommentId` | ObjectId | ref `Comment`, default `null` | `null` = top-level comment; otherwise a reply (nested threads via self-reference) |
 | `content` | String | required, trim, max 10 000 chars | |
+| `score` | Number | default `0` | Denormalized sum of the comment's `commentvotes.value`; updated atomically with `$inc` by the comment vote handler |
 | `isRemoved` | Boolean | default `false` | Soft delete (author or community moderator) so replies keep their place; content shown as `[removed]` |
 | `createdAt`, `updatedAt` | Date | timestamps | |
 
 Indexes: `{ postId: 1, createdAt: 1 }` (fetch a post's comments in order), `{ parentCommentId: 1 }` (lookup replies).
 
-### 1.5 `votes` — `server/models/Vote.js`
+### 1.5 `commentvotes` — `server/models/CommentVote.js`
+
+| Field | Type | Constraints / Default | Notes |
+|---|---|---|---|
+| `_id` | ObjectId | PK, auto | |
+| `userId` | ObjectId | required, ref `User` | The voter |
+| `commentId` | ObjectId | required, ref `Comment` | The voted comment |
+| `value` | Number | required, enum `[1, -1]` | `1` = upvote, `-1` = downvote. Removing a vote deletes the document (`0` is never stored) |
+| `createdAt`, `updatedAt` | Date | timestamps | |
+
+**Unique compound index: `{ userId: 1, commentId: 1 }`** — enforces *at most one vote per user per comment* at the database level.
+
+### 1.6 `votes` — `server/models/Vote.js`
 
 | Field | Type | Constraints / Default | Notes |
 |---|---|---|---|
@@ -192,7 +219,7 @@ Indexes: `{ postId: 1, createdAt: 1 }` (fetch a post's comments in order), `{ pa
 
 **Unique compound index: `{ userId: 1, postId: 1 }`** — enforces *at most one vote per user per post* at the database level.
 
-### 1.6 `messages` — `server/models/Message.js`
+### 1.7 `messages` — `server/models/Message.js`
 
 | Field | Type | Constraints / Default | Notes |
 |---|---|---|---|
@@ -211,7 +238,7 @@ No secondary indexes are declared; conversations are queried by `senderId` / `re
 
 | # | Parent (1) | Child (N) | Foreign key | Cardinality | On delete / removal |
 |---|---|---|---|---|---|
-| 1 | `users` | `posts` | `posts.authorId` | 1 : N | Author deletes → permanent delete + cascade of the post's votes & comments |
+| 1 | `users` | `posts` | `posts.authorId` | 1 : N | Author deletes → permanent delete + cascade of the post's votes, comments and comment votes |
 | 2 | `communities` | `posts` | `posts.communityId` | 1 : N | Moderator removes → soft delete (`isRemoved = true`) |
 | 3 | `users` | `comments` | `comments.authorId` | 1 : N | Comment author deletes → soft delete |
 | 4 | `posts` | `comments` | `comments.postId` | 1 : N | Removed with the post if the author deletes it |
@@ -222,13 +249,16 @@ No secondary indexes are declared; conversations are queried by `senderId` / `re
 | 9 | `users` | `communities` | `users.joinedCommunities[]` | M : N (embedded) | `memberCount` incremented/decremented on join/leave |
 | 10 | `users` | `messages` | `messages.senderId` | 1 : N | — |
 | 11 | `users` | `messages` | `messages.receiverId` | 1 : N | — |
+| 12 | `users` | `commentvotes` | `commentvotes.userId` | 1 : N | Removed with the comment's post on author delete |
+| 13 | `comments` | `commentvotes` | `commentvotes.commentId` | 1 : N | Removed with the post on author delete (cascade collects the post's comment ids) |
 
 ### Implied M:N relationships
 - **User ↔ Post through `votes`** — `Vote` is the associative entity; the unique `{ userId, postId }` index makes it a true M:N with at most one link per pair (and a `value` attribute on the link).
+- **User ↔ Comment through `commentvotes`** — `CommentVote` is the associative entity; the unique `{ userId, commentId }` index makes it a true M:N with at most one link per pair (and a `value` attribute on the link).
 - **User ↔ Community through `users.joinedCommunities[]`** — embedded array with a logical reference to `communities._id` (no database-level FK, resolved with `populate()`).
 - **User ↔ User through `messages`** — two 1:N references (`senderId`, `receiverId`) form the N:M conversation.
 
-> Note: MongoDB does not enforce foreign keys. All references are `ObjectId`s resolved in application code with Mongoose `populate()` (or aggregation `$lookup`-free queries). The only database-enforced relational constraint is the unique index on `votes`.
+> Note: MongoDB does not enforce foreign keys. All references are `ObjectId`s resolved in application code with Mongoose `populate()` (or aggregation `$lookup`-free queries). The only database-enforced relational constraints are the unique compound indexes on `votes` and `commentvotes`.
 
 ---
 
@@ -246,18 +276,19 @@ No secondary indexes are declared; conversations are queried by `senderId` / `re
 | `posts` | `(score, createdAt)` | compound | Global feed — Top |
 | `comments` | `(postId, createdAt)` | compound | List a post's comments oldest-first |
 | `comments` | `(parentCommentId)` | single | Find replies |
+| `commentvotes` | `(userId, commentId)` | **unique compound** | One vote per user per comment (concurrency safety) |
 | `votes` | `(userId, postId)` | **unique compound** | One vote per user per post (concurrency safety) |
 
 ---
 
 ## 4. Design decisions
 
-- **References vs. embedding.** `User`, `Community`, `Post`, `Comment`, `Vote` and `Message` are separate collections linked by `ObjectId` references, because they are queried independently, grow without bound (posts, comments, votes, messages), and need their own indexes. The only embedded collection is `users.joinedCommunities`, a bounded, frequently read list of community ids.
-- **Votes are a separate collection, not an array on `Post` or `User`.** This gives a single small document per `(user, post)` pair and lets a unique compound index enforce the one-vote rule even under concurrent requests.
-- **Concurrency-safe voting.** The vote endpoint reads the user's current vote, computes the score delta, then mutates the vote **only if it still has the value that was read** (conditional `findOneAndUpdate` / `findOneAndDelete` filtered by `value`). A simultaneous conflicting change misses the filter and receives `409`, and a simultaneous first vote collides with the unique index (`E11000` → `409`). Only the request that actually changed the vote applies `$inc` to `posts.score`, so the score cannot drift.
-- **Denormalized `posts.score`.** Kept on the post so feeds can sort by `score` with an index, instead of aggregating `votes` on every request. Maintained atomically with `$inc`; `server/scripts/recalcScores.js` can rebuild it from the `votes` collection.
+- **References vs. embedding.** `User`, `Community`, `Post`, `Comment`, `CommentVote`, `Vote` and `Message` are separate collections linked by `ObjectId` references, because they are queried independently, grow without bound (posts, comments, votes, comment votes, messages), and need their own indexes. The only embedded collection is `users.joinedCommunities`, a bounded, frequently read list of community ids.
+- **Votes and comment votes are separate collections, not arrays on `Post`, `Comment` or `User`.** Each gives a single small document per `(user, post)` or `(user, comment)` pair and lets a unique compound index enforce the one-vote rule even under concurrent requests.
+- **Concurrency-safe voting (posts and comments).** The vote handler reads the user's current vote, computes the score delta, then mutates the vote **only if it still has the value that was read** (conditional `findOneAndUpdate` / `findOneAndDelete` filtered by `value`). A simultaneous conflicting change misses the filter and receives `409`, and a simultaneous first vote collides with the unique index (`E11000` → `409`). Only the request that actually changed the vote applies `$inc` to the target's `score` (`posts.score` or `comments.score`), so the score cannot drift. Sending `value: 0` deletes the vote document; `0` is never stored.
+- **Denormalized `posts.score` and `comments.score`.** Kept on the post (so feeds can sort by `score` with an index) and on the comment (so comment trees can display a score without aggregating `commentvotes` on every request). Both are maintained atomically with `$inc`; `server/scripts/recalcScores.js` can rebuild `posts.score` from the `votes` collection.
 - **Denormalized `community.memberCount`.** Kept on the community for cheap display and sorting. Join/leave use conditional updates (`$ne` / `$pull` with a guard) so the counter only changes when membership actually changes.
-- **Soft delete for moderation.** `posts.isRemoved` and `comments.isRemoved` keep removed content in place so that comment threads are not broken; the API replaces the content with `[removed]`. When the *author* deletes a post, it is a hard delete with a cascade that removes the post's votes and comments.
+- **Soft delete for moderation.** `posts.isRemoved` and `comments.isRemoved` keep removed content in place so that comment threads are not broken; the API replaces the content with `[removed]`. When the *author* deletes a post, it is a hard delete with a cascade that removes the post's votes, its comments, and the comment votes of those comments.
 - **AI summary is embedded in `posts.aiSummary`.** It is a 1:1 optional value read together with the post, so embedding avoids an extra collection/join. It is cleared when the post's title or content changes and saved conditionally so a summary generated for an older version of the post is rejected (`409`).
 - **Comments as an adjacency list.** `parentCommentId` (nullable) models an arbitrary-depth tree; the API returns the flat documents nested into a tree.
 - **Timestamps.** All models except `Message` use Mongoose `timestamps: true` (`createdAt`, `updatedAt`); `Message` stores only `createdAt`.
