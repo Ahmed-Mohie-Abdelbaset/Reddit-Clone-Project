@@ -32,3 +32,11 @@ export const leaveCommunity = async (id) => {
   const { data } = await axiosClient.post(`/communities/${id}/leave`);
   return data;
 };
+
+export const updateCommunityDescription = async (id, description) => {
+  const { data } = await axiosClient.patch(
+    `/communities/${id}/description`,
+    { description }
+  );
+  return data;
+};

@@ -17,6 +17,7 @@ vi.mock("../api/communityApi", () => ({
   searchCommunities: vi.fn(),
   joinCommunity: vi.fn(),
   leaveCommunity: vi.fn(),
+  updateCommunityDescription: vi.fn(),
 }));
 
 vi.mock("../components/post/CommunityPostsFeed", () => ({
@@ -27,6 +28,7 @@ import {
   getCommunityByName,
   joinCommunity,
   leaveCommunity,
+  updateCommunityDescription,
 } from "../api/communityApi";
 import CommunityPage from "../pages/CommunityPage";
 
@@ -154,5 +156,100 @@ describe("CommunityPage", () => {
       "href",
       "/"
     );
+  });
+
+  it("hides the description edit button from non-moderators", async () => {
+    getCommunityByName.mockResolvedValue(makeCommunity());
+
+    renderPage();
+
+    expect(
+      (await screen.findAllByText("r/webdev")).length
+    ).toBeGreaterThan(0);
+    expect(
+      screen.queryAllByRole("button", { name: "Edit community description" })
+    ).toHaveLength(0);
+  });
+
+  it("lets the moderator update the description from the pencil button", async () => {
+    authMock.user = { _id: "u2", username: "ahmed_dev", joinedCommunities: [] };
+    getCommunityByName.mockResolvedValue(makeCommunity({ isMember: true }));
+    updateCommunityDescription.mockResolvedValue(
+      makeCommunity({ description: "Fresh description", isMember: true })
+    );
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const pencils = await screen.findAllByRole("button", {
+      name: "Edit community description",
+    });
+    expect(pencils.length).toBeGreaterThan(0);
+    await user.click(pencils[0]);
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    const textarea = screen.getByLabelText("Description");
+    expect(textarea).toHaveValue("Web development hub");
+
+    await user.clear(textarea);
+    await user.type(textarea, "  Fresh description  ");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(updateCommunityDescription).toHaveBeenCalledWith(
+        "c1",
+        "Fresh description"
+      )
+    );
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    );
+    expect(screen.getAllByText("Fresh description").length).toBeGreaterThan(0);
+  });
+
+  it("keeps the description editor open with the server error when saving fails", async () => {
+    authMock.user = { _id: "u2", username: "ahmed_dev", joinedCommunities: [] };
+    getCommunityByName.mockResolvedValue(makeCommunity({ isMember: true }));
+    updateCommunityDescription.mockRejectedValue({
+      response: {
+        status: 403,
+        data: { message: "Only the community moderator can edit the description" },
+      },
+    });
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const pencils = await screen.findAllByRole("button", {
+      name: "Edit community description",
+    });
+    await user.click(pencils[0]);
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /only the community moderator can edit the description/i
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes the description editor without saving on Escape", async () => {
+    authMock.user = { _id: "u2", username: "ahmed_dev", joinedCommunities: [] };
+    getCommunityByName.mockResolvedValue(makeCommunity({ isMember: true }));
+
+    const user = userEvent.setup();
+    renderPage();
+
+    const pencils = await screen.findAllByRole("button", {
+      name: "Edit community description",
+    });
+    await user.click(pencils[0]);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    );
+    expect(updateCommunityDescription).not.toHaveBeenCalled();
   });
 });

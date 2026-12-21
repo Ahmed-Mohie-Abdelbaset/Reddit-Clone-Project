@@ -16,6 +16,8 @@ const RESERVED_NAMES = new Set([
   "api",
 ]);
 
+const MAX_DESCRIPTION_LENGTH = 500;
+
 const validateName = (name) => {
   if (!name) {
     return "Community name is required";
@@ -50,7 +52,7 @@ const createCommunity = async (req, res, next) => {
       throw new Error(nameError);
     }
 
-    if (description.length > 500) {
+    if (description.length > MAX_DESCRIPTION_LENGTH) {
       res.status(400);
       throw new Error("Description cannot exceed 500 characters");
     }
@@ -227,10 +229,68 @@ const leaveCommunity = async (req, res, next) => {
   }
 };
 
+const updateCommunityDescription = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isObjectIdOrHexString(id)) {
+      res.status(400);
+      throw new Error("Invalid community id");
+    }
+
+    const body = req.body || {};
+
+    if (typeof body.description !== "string") {
+      res.status(400);
+      throw new Error("Description must be a string");
+    }
+
+    const description = body.description.trim();
+
+    if (description.length > MAX_DESCRIPTION_LENGTH) {
+      res.status(400);
+      throw new Error("Description cannot exceed 500 characters");
+    }
+
+    const community = await Community.findById(id);
+
+    if (!community) {
+      res.status(404);
+      throw new Error("Community not found");
+    }
+
+    const moderatorId = community.moderatorId?._id || community.moderatorId;
+
+    if (!moderatorId || String(moderatorId) !== String(req.user._id)) {
+      res.status(403);
+      throw new Error("Only the community moderator can edit the description");
+    }
+
+    community.description = description;
+    await community.save();
+    await community.populate("moderatorId", "username avatarUrl");
+
+    const joined = Array.isArray(req.user.joinedCommunities)
+      ? req.user.joinedCommunities
+      : [];
+    const isMember = joined.some((entry) => {
+      const joinedId = entry && typeof entry === "object" && entry._id
+        ? entry._id
+        : entry;
+      return String(joinedId) === String(community._id);
+    });
+
+    res.json({ ...community.toObject(), isMember });
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   createCommunity,
   getCommunity,
   searchCommunities,
   joinCommunity,
   leaveCommunity,
+  updateCommunityDescription,
 };

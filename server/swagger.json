@@ -551,6 +551,75 @@
         }
       }
     },
+    "/api/communities/{id}/description": {
+      "patch": {
+        "tags": [
+          "Communities"
+        ],
+        "summary": "Update a community's description",
+        "security": [
+          {
+            "BearerAuth": []
+          }
+        ],
+        "description": "Only the community moderator can edit the description. The text is trimmed and limited to 500 characters; send an empty or whitespace-only string to clear it.",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Community id",
+            "schema": {
+              "$ref": "#/components/schemas/ObjectId"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "description"
+                ],
+                "properties": {
+                  "description": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "New description; trimmed before saving."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated community (isMember included)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Community"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/api/communities/{name}/posts": {
       "get": {
         "tags": [

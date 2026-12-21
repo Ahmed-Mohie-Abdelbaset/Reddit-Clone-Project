@@ -102,7 +102,7 @@ The full contract is in `server/swagger.json`. Summary:
 |---|---|
 | Auth | `POST /api/auth/register`, `POST /api/auth/login`, `GET /api/auth/me` |
 | Users | `GET /api/users/search?q=`, `GET /api/users/:username`, `PUT /api/users/profile` |
-| Communities | `POST /api/communities`, `GET /api/communities/search?q=`, `GET /api/communities/:name`, `POST /api/communities/:id/join`, `POST /api/communities/:id/leave` |
+| Communities | `POST /api/communities`, `GET /api/communities/search?q=`, `GET /api/communities/:name`, `POST /api/communities/:id/join`, `POST /api/communities/:id/leave`, `PATCH /api/communities/:id/description` |
 | Posts | `GET /api/posts`, `POST /api/posts`, `GET /api/posts/:id`, `PUT /api/posts/:id`, `DELETE /api/posts/:id`, `GET /api/communities/:name/posts` |
 | Votes | `POST /api/posts/:id/vote` (value 1, -1 or 0), `GET /api/posts/:id/my-vote` |
 | Comments | `GET /api/posts/:postId/comments`, `POST /api/posts/:postId/comments`, `PUT /api/comments/:id`, `DELETE /api/comments/:id` |
@@ -116,6 +116,7 @@ The full contract is in `server/swagger.json`. Summary:
 - Register and login return `joinedCommunities` as a list of ids, while `GET /api/auth/me` and the profile endpoints return populated community objects.
 - Community names are trimmed, lowercased and must match `^[a-z0-9][a-z0-9_]*$` (2 to 50 characters). The reserved names `search`, `create`, `new`, `popular`, `all` and `api` are rejected with `400`.
 - Joining and leaving a community are idempotent, and `memberCount` only changes when membership actually changes. The moderator cannot leave their own community.
+- Only the community moderator can edit a community's description (`PATCH /api/communities/:id/description`). The description is trimmed, limited to 500 characters, and may be cleared with an empty string.
 - Only members of a community can post in it.
 - Deleting a post as its author removes it permanently together with its votes and comments. Deleting it as the community moderator soft-removes it (`isRemoved: true`) and the title and content are shown as `[removed]`.
 - Comments are returned as a nested tree. Removing a comment is a soft removal, so replies stay in place and the text becomes `[removed]`.
