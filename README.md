@@ -87,7 +87,7 @@ npm install socket.io-client
 
 ## Authentication
 
-- `POST /api/auth/register` and `POST /api/auth/login` return the user plus a JWT valid for 7 days.
+- `POST /api/auth/register` and `POST /api/auth/login` return the user plus a JWT valid for 7 days. Login accepts either the account email or username (case-insensitive) with the password via `identifier`; the legacy `email`/`username` body fields are still accepted.
 - Send the token on protected requests as `Authorization: Bearer <token>`. The client is meant to keep it in `AuthContext` and attach it with an Axios interceptor.
 - Two middlewares are used on the server:
   - `protect` rejects the request with 401 if the token is missing or invalid. It guards create, edit, delete, join, leave, vote, comment, chat and summarize routes.

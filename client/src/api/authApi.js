@@ -10,9 +10,9 @@ export const registerUser = async ({ username, email, password }) => {
   return data;
 };
 
-export const loginUser = async ({ email, password }) => {
+export const loginUser = async ({ identifier, email, username, password }) => {
   const { data } = await axiosClient.post("/auth/login", {
-    email,
+    identifier: identifier ?? email ?? username,
     password,
   });
   return data;

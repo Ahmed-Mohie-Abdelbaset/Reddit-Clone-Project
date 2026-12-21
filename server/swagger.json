@@ -105,7 +105,8 @@
         "tags": [
           "Auth"
         ],
-        "summary": "Log in and receive a JWT",
+        "summary": "Log in with email or username and receive a JWT",
+        "description": "Accepts either a registered email address or a username in identifier (legacy email/username aliases are also accepted) together with the account password. Whitespace is trimmed and matching is case-insensitive; a value containing @ is looked up as an email, otherwise as a username.",
         "requestBody": {
           "required": true,
           "content": {
@@ -113,13 +114,22 @@
               "schema": {
                 "type": "object",
                 "required": [
-                  "email",
+                  "identifier",
                   "password"
                 ],
                 "properties": {
+                  "identifier": {
+                    "type": "string",
+                    "description": "Registered email address or username."
+                  },
                   "email": {
                     "type": "string",
-                    "format": "email"
+                    "format": "email",
+                    "description": "Legacy alias for identifier."
+                  },
+                  "username": {
+                    "type": "string",
+                    "description": "Alias for identifier."
                   },
                   "password": {
                     "type": "string",

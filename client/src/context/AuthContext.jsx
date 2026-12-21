@@ -82,21 +82,27 @@ export function AuthProvider({ children }) {
     };
   }, [token, clearSession]);
 
-  const login = useCallback(async ({ email, password }) => {
-    const data = await loginUser({ email, password });
-    localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
-    setToken(data.token);
+  const login = useCallback(
+    async ({ identifier, email, username, password }) => {
+      const data = await loginUser({
+        identifier: identifier ?? email ?? username,
+        password,
+      });
+      localStorage.setItem(TOKEN_STORAGE_KEY, data.token);
+      setToken(data.token);
 
-    // Hydrate populated joinedCommunities via /auth/me
-    try {
-      const populatedMe = await getCurrentUser();
-      setUser(populatedMe);
-      return populatedMe;
-    } catch {
-      setUser(data);
-      return data;
-    }
-  }, []);
+      // Hydrate populated joinedCommunities via /auth/me
+      try {
+        const populatedMe = await getCurrentUser();
+        setUser(populatedMe);
+        return populatedMe;
+      } catch {
+        setUser(data);
+        return data;
+      }
+    },
+    []
+  );
 
   const register = useCallback(async ({ username, email, password }) => {
     const normalizedUsername =

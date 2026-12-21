@@ -107,35 +107,39 @@ const registerUser = async (req, res, next) => {
   }
 };
 
-// @desc    Authenticate user & get token
+// @desc    Authenticate user with email or username & get token
 // @route   POST /api/auth/login
 // @access  Public
 const loginUser = async (req, res, next) => {
   try {
-    const { email, password } = req.body || {};
+    const body = req.body || {};
+    const rawIdentifier = [body.identifier, body.email, body.username].find(
+      (value) => typeof value === "string" && value.trim()
+    );
+    const { password } = body;
 
-    if (
-      typeof email !== "string" ||
-      typeof password !== "string" ||
-      !email.trim() ||
-      !password
-    ) {
+    if (!rawIdentifier || typeof password !== "string" || !password) {
       res.status(400);
-      throw new Error("Please provide email and password");
+      throw new Error("Please provide email or username and password");
     }
 
-    const user = await User.findOne({ email: email.trim().toLowerCase() });
+    const identifier = rawIdentifier.trim().toLowerCase();
+    const lookup = identifier.includes("@")
+      ? { email: identifier }
+      : { username: identifier };
+
+    const user = await User.findOne(lookup);
 
     if (!user) {
       res.status(401);
-      throw new Error("Invalid email or password");
+      throw new Error("Invalid email, username, or password");
     }
 
     const isMatch = await bcrypt.compare(password, user.passwordHash);
 
     if (!isMatch) {
       res.status(401);
-      throw new Error("Invalid email or password");
+      throw new Error("Invalid email, username, or password");
     }
 
     res.json({

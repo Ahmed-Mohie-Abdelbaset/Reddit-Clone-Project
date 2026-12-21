@@ -8,7 +8,9 @@ export default function LoginPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const [email, setEmail] = useState(() => location.state?.email || "");
+  const [identifier, setIdentifier] = useState(
+    () => location.state?.email || location.state?.username || ""
+  );
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -24,18 +26,20 @@ export default function LoginPage() {
     e.preventDefault();
     setError("");
 
-    const trimmedEmail = email.trim();
-    if (!trimmedEmail || !password) {
-      setError("Please enter both your email and password.");
+    const trimmedIdentifier = identifier.trim();
+    if (!trimmedIdentifier || !password) {
+      setError("Please enter your email or username and password.");
       return;
     }
 
     setSubmitting(true);
     try {
-      await login({ email: trimmedEmail, password });
+      await login({ identifier: trimmedIdentifier, password });
       navigate(redirectTo, { replace: true });
     } catch (err) {
-      setError(getFriendlyErrorMessage(err, "Invalid email or password."));
+      setError(
+        getFriendlyErrorMessage(err, "Invalid email, username, or password.")
+      );
     } finally {
       setSubmitting(false);
     }
@@ -84,19 +88,19 @@ export default function LoginPage() {
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <div>
             <label
-              htmlFor="login-email"
+              htmlFor="login-identifier"
               className="block text-xs font-semibold uppercase tracking-wide text-gray-600 mb-1.5"
             >
-              Email <span className="text-red-500">*</span>
+              Email or username <span className="text-red-500">*</span>
             </label>
             <input
-              id="login-email"
-              type="email"
-              autoComplete="email"
+              id="login-identifier"
+              type="text"
+              autoComplete="username"
               required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="you@example.com or username"
               className="w-full h-11 px-4 rounded-xl bg-[#F6F7F8] border border-gray-200 text-sm text-gray-900 placeholder-gray-400 focus:bg-white focus:border-blue-500 focus:outline-none transition-colors"
             />
           </div>
