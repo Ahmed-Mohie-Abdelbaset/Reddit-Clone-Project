@@ -29,7 +29,7 @@ const summarizePost = async (req, res) => {
     }
 
     if (hasValidCachedSummary(post.aiSummary)) {
-      return res.status(200).json({ // law feh already valid
+      return res.status(200).json({ // law feh already summary yb2a why do we bother 
         summary: post.aiSummary.text.trim(),
         cached: true,
         generatedAt: post.aiSummary.generatedAt,
