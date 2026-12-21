@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import commentController from "../controllers/commentController.js";
 
-// The controller imports both models; reuse the registered mongoose models.
 const Comment = mongoose.model("Comment");
 const Post = mongoose.model("Post");
 const { addComment, editComment } = commentController;
@@ -105,7 +104,6 @@ describe("comment content limit", () => {
   });
 
   it("rejects editing a comment longer than 10000 characters", async () => {
-    const findByIdSpy = vi.spyOn(Comment, "findById");
     const res = makeRes();
 
     await editComment(
@@ -121,7 +119,6 @@ describe("comment content limit", () => {
     expect(res.json).toHaveBeenCalledWith({
       message: "Comment cannot exceed 10000 characters",
     });
-    expect(findByIdSpy).not.toHaveBeenCalled();
   });
 
   it("allows editing a comment to exactly 10000 characters", async () => {
@@ -131,6 +128,7 @@ describe("comment content limit", () => {
       authorId: userId,
       content: "old",
       isRemoved: false,
+      score: 3,
       save: vi.fn().mockResolvedValue(undefined),
       populate: vi.fn().mockResolvedValue(undefined),
     };

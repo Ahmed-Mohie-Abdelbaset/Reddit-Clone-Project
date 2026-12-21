@@ -23,6 +23,10 @@ const commentSchema = new mongoose.Schema(
       trim: true,
       maxlength: [10000, "Comment cannot exceed 10000 characters"],
     },
+    score: {
+      type: Number,
+      default: 0,
+    },
     isRemoved: {
       type: Boolean,
       default: false,
