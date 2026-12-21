@@ -4,6 +4,8 @@ CSE 343 Web Development, Fall 2026 group project (Team 26).
 
 A MERN stack Reddit clone: users can register, join communities, post, vote on posts and comments, comment in nested threads, search, chat in real time, and request an AI summary of a post.
 
+**Live app:** https://reddit-clone-project-eta.vercel.app/
+
 - [Database schema documentation](docs/DATABASE_SCHEMA.md)
 - [Project report](docs/Reddit%20Clone%20%E2%80%93%20Project%20Report.docx)
 
@@ -17,6 +19,11 @@ A MERN stack Reddit clone: users can register, join communities, post, vote on p
 ## Deployment
 
 The application is deployed with the client on **Vercel** and the server (Node API + Socket.IO) with **MongoDB** on **Railway**.
+
+| Service | URL |
+|---|---|
+| Live app (Vercel) | https://reddit-clone-project-eta.vercel.app/ |
+| REST API + Socket.IO (Railway) | https://reddit-clone-project-production.up.railway.app (base path `/api`; health check: https://reddit-clone-project-production.up.railway.app/api/health) |
 
 | Part | Host | Configuration |
 |---|---|---|
@@ -212,7 +219,7 @@ const swaggerDocument = require("./swagger.json");
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 ```
 
-Add this before the `notFound` handler. The spec's `servers` entry points at `http://localhost:5000`; add your deployed API origin when using the hosted docs.
+Add this before the `notFound` handler. The spec's `servers` entry points at `http://localhost:5000`; add `https://reddit-clone-project-production.up.railway.app` (the deployed API origin) when using the hosted docs.
 
 ## Scripts and tests
 
