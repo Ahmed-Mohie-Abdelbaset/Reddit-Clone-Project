@@ -107,16 +107,33 @@ describe("searchController", () => {
   });
 
   describe("regex escaping", () => {
-    it("escapes regex characters and matches case-insensitively", async () => {
+    it("escapes regex characters and matches title or content case-insensitively", async () => {
       models.Post.find.mockReturnValue(makeQuery([]));
       const res = makeRes();
 
       await searchPosts(makeReq({ q: "a.b*" }), res, vi.fn());
 
       const filter = models.Post.find.mock.calls[0][0];
-      expect(filter.title.source).toBe("a\\.b\\*");
-      expect(filter.title.flags).toBe("i");
+      expect(filter.$or).toHaveLength(2);
+      expect(filter.$or[0].title.source).toBe("a\\.b\\*");
+      expect(filter.$or[0].title.flags).toBe("i");
+      expect(filter.$or[1].content.source).toBe("a\\.b\\*");
+      expect(filter.$or[1].content.flags).toBe("i");
       expect(filter.isRemoved).toBe(false);
+    });
+
+    it("escapes regex characters and matches community name or description case-insensitively", async () => {
+      models.Community.find.mockReturnValue(makeQuery([]));
+      const res = makeRes();
+
+      await searchCommunities(makeReq({ q: "a.b*" }), res, vi.fn());
+
+      const filter = models.Community.find.mock.calls[0][0];
+      expect(filter.$or).toHaveLength(2);
+      expect(filter.$or[0].name.source).toBe("a\\.b\\*");
+      expect(filter.$or[0].name.flags).toBe("i");
+      expect(filter.$or[1].description.source).toBe("a\\.b\\*");
+      expect(filter.$or[1].description.flags).toBe("i");
     });
   });
 
@@ -201,6 +218,22 @@ describe("searchController", () => {
       expect(query.limit).toHaveBeenCalledWith(11);
       expect(res.body.limit).toBe(10);
     });
+
+    it("matches a term against either the post title or the post content", async () => {
+      models.Post.find.mockReturnValue(makeQuery([]));
+      const res = makeRes();
+
+      await searchPosts(makeReq({ q: "needle" }), res, vi.fn());
+
+      const [filter] = models.Post.find.mock.calls[0];
+      expect(filter.$or).toHaveLength(2);
+      expect(filter.$or[0].title.test("A NEEDLE in the title")).toBe(true);
+      expect(filter.$or[1].content.test("The body has a needle in it")).toBe(
+        true
+      );
+      expect(filter.$or[0].title.test("Only body")).toBe(false);
+      expect(filter.$or[1].content.test("Only title")).toBe(false);
+    });
   });
 
   describe("comments", () => {
@@ -269,6 +302,22 @@ describe("searchController", () => {
       expect(query.select).toHaveBeenCalledWith(
         "name description memberCount"
       );
+    });
+
+    it("matches a term against either the community name or description", async () => {
+      models.Community.find.mockReturnValue(makeQuery([]));
+      const res = makeRes();
+
+      await searchCommunities(makeReq({ q: "web" }), res, vi.fn());
+
+      const [filter] = models.Community.find.mock.calls[0];
+      expect(filter.$or).toHaveLength(2);
+      expect(filter.$or[0].name.test("webdev")).toBe(true);
+      expect(
+        filter.$or[1].description.test("A place for web developers")
+      ).toBe(true);
+      expect(filter.$or[0].name.test("A place for coders")).toBe(false);
+      expect(filter.$or[1].description.test("coders")).toBe(false);
     });
   });
 

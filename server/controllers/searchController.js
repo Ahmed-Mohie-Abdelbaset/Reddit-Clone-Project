@@ -84,7 +84,11 @@ const buildController = ({ Post, Comment, User, Community }) => {
         return res.json(emptyResult(page, limit));
       }
 
-      const filter = { title: buildRegex(term), isRemoved: false };
+      const pattern = buildRegex(term);
+      const filter = {
+        $or: [{ title: pattern }, { content: pattern }],
+        isRemoved: false,
+      };
       const since = getTimeSince(req.query.t);
       if (since) {
         filter.createdAt = { $gte: since };
@@ -134,7 +138,10 @@ const buildController = ({ Post, Comment, User, Community }) => {
         return res.json(emptyResult(page, limit));
       }
 
-      const communities = await Community.find({ name: buildRegex(term) })
+      const pattern = buildRegex(term);
+      const communities = await Community.find({
+        $or: [{ name: pattern }, { description: pattern }],
+      })
         .sort({ memberCount: -1, name: 1, _id: -1 })
         .skip(skip)
         .limit(limit + 1)
