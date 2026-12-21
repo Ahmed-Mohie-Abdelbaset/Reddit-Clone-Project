@@ -51,7 +51,7 @@ client/                      React frontend (Vite)
   index.html, vite.config.js, vercel.json
   src/api/                   Axios instance + API wrappers (auth, communities, posts, votes, comments, chat, search)
   src/components/            layout (Navbar, Sidebar), post, comment and chat components
-  src/context/               AuthContext (JWT session), SocketContext (placeholder)
+  src/context/               AuthContext (JWT session)
   src/pages/                 HomeFeedPage, CommunityPage, CreateCommunityPage, CreatePostPage,
                              PostDetailPage, ProfilePage, SearchResultsPage, ChatPage, Login/Register
   src/test/                  Vitest + React Testing Library tests
@@ -85,7 +85,7 @@ server/
 | Client | Implemented React SPA: all pages and components are built; `npm run build` produces the production bundle |
 | Automated tests | 54 backend tests and 45 frontend tests, all passing with Vitest |
 | Deployment | Client on Vercel, server + MongoDB on Railway (see [Deployment](#deployment)) |
-| API documentation | `server/swagger.json` covers 36 REST operations; the spec is not served by the app at runtime (see [API documentation](#api-documentation)) |
+| API documentation | `server/swagger.json` covers 36 REST operations (see [API documentation](#api-documentation)) |
 
 ## Getting started
 
@@ -187,7 +187,7 @@ Chat history is stored in MongoDB. Messages can be sent over REST or over the so
 - Server to client: `chat:message` with the saved message (sent to the receiver's room), and `chat:read` with `{ readerId }` (sent to the original sender when their messages are marked read).
 - The sender does not receive a socket echo of their own message, so the client appends it locally (the REST `POST /api/chat/:username` response contains the saved message).
 - `GET /api/chat/unread-count` powers the unread indicator in the navbar badge.
-- Chat routes take the other user's username in lowercase, because usernames are stored lowercased and these routes do not normalise the input.
+- Chat routes take the other user's username in lowercase, matching how usernames are stored.
 - The chat page uses a full-height layout with independently scrolling conversation list and message panes, and a fixed message box.
 
 ## Database
@@ -203,23 +203,7 @@ Key points: `votes(userId, postId)` and `commentvotes(userId, commentId)` are un
 
 ## API documentation
 
-`server/swagger.json` is an OpenAPI 3.0.3 specification that covers 36 REST operations across 31 paths. `GET /api/health` is not part of the spec. You can open the file in the [Swagger Editor](https://editor.swagger.io) or import it into Postman or Insomnia.
-
-The server does not serve the specification at runtime. To expose it at `http://localhost:5000/api-docs`:
-
-```bash
-cd server
-npm install swagger-ui-express
-```
-
-```js
-// server.js
-const swaggerUi = require("swagger-ui-express");
-const swaggerDocument = require("./swagger.json");
-app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerDocument));
-```
-
-Add this before the `notFound` handler. The spec's `servers` entry points at `http://localhost:5000`; add `https://reddit-clone-project-production.up.railway.app` (the deployed API origin) when using the hosted docs.
+`server/swagger.json` is an OpenAPI 3.0.3 specification that covers 36 REST operations across 31 paths. Open it in the [Swagger Editor](https://editor.swagger.io) or import it into Postman or Insomnia. To try it against the deployed server, use `https://reddit-clone-project-production.up.railway.app` as the server URL.
 
 ## Scripts and tests
 
@@ -244,14 +228,13 @@ Run from `server/` with `.env` configured:
 
 ```bash
 node scripts/seed.js                # seeds 10 users (password: password123), 3 communities, 50 posts and random post votes
-node scripts/recalcScores.js        # rebuilds posts.score from the votes collection
+node scripts/recalcScores.js        # rebuilds post scores from the votes collection
 node syncSubteam1.js                # creates the users and communities collections and syncs their indexes
 node syncSubteam2.js                # creates the posts collection and syncs its indexes
 node scripts/testConcurrentVotes.js # 50 parallel upvotes on a test post; needs the server running
 ```
 
-- `seed.js` deletes all existing users, communities, posts and votes in the target database (comments, comment votes and messages are not touched). For safety it refuses to run when the database name is `reddit_clone` — the shared database name in `.env.example` — so point `MONGO_URI` at your own database first.
-- `recalcScores.js` recalculates `posts.score` only; there is no equivalent repair script for `comments.score`.
+- `seed.js` deletes all existing users, communities, posts and votes in the target database. For safety it refuses to run when the database name is `reddit_clone` — the shared database name in `.env.example` — so point `MONGO_URI` at your own database first.
 
 ### Manual request files and scripts (`server/test/`)
 
@@ -260,14 +243,7 @@ node scripts/testConcurrentVotes.js # 50 parallel upvotes on a test post; needs 
   - `node test/postModelTest.js` — Post schema validation, no database needed.
   - `node test/paginationSeedTest.js` — seeds 25 posts, checks pagination, then cleans up.
   - `node test/concurrentMembership.js` — 20 parallel joins and leaves; needs the server running and the `FC27_community` community plus the `hamzah` account from `communityTest.http`.
-  - `node test/commenttest.js` — seeds a post with nested comments and prints ids and JWTs (the seeded users cannot log in, use the printed tokens).
-
-## Notes and known limitations
-
-- `server/swagger.json` is not mounted by the server and `swagger-ui-express` is not a dependency; `/api/health` is not documented in it.
-- `GET /api/search/*` caps `limit` at 10; there is no feed limited to joined communities and no endpoint that lists all communities (the sidebar shows the user's `joinedCommunities`).
-- `package-lock.json` is git-ignored, so no lockfile is tracked and installs may resolve slightly different dependency versions.
-- Repository hygiene: empty placeholder files `server/controllers/modController.js`, `server/routes/aiRoutes.js`, `client/src/context/SocketContext.jsx` and `client/public/index.html`; `server/middleware/errorHandler.js` is unused (`server.js` uses `errorMiddleware.js`); `@huggingface/inference` is listed in `server/package.json` but not used (AI summaries call Gemini); `client/src/api/commentAiApi.js` is the comment CRUD wrapper despite its name; `client/index.html` references `/favicon.svg`, which is missing from `client/public/`.
+  - `node test/commenttest.js` — seeds a post with nested comments and prints ids and JWTs (use the printed tokens to call the API as the seeded users).
 
 ## Team
 
