@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { createCommunity } from "../api/communityApi";
 import { useAuth } from "../context/AuthContext";
 import { getFriendlyErrorMessage } from "../utils/errorMessage";
@@ -34,6 +34,7 @@ export function validateCommunityName(raw) {
 
 export default function CreateCommunityPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { refreshUser } = useAuth();
 
   const [name, setName] = useState("");
@@ -41,13 +42,24 @@ export default function CreateCommunityPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // location.key is "default" when this page was the first one opened in the
+  // tab, so there is nothing to go back to.
   const handleClose = () => {
-    if (window.history.length > 1) {
+    if (submitting) return;
+    if (location.key !== "default") {
       navigate(-1);
     } else {
       navigate("/");
     }
   };
+
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") handleClose();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  });
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -91,7 +103,12 @@ export default function CreateCommunityPage() {
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/50 px-4 py-8">
+    <div
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/50 px-4 py-8"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) handleClose();
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"

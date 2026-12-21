@@ -328,8 +328,12 @@ export default function SearchResultsPage() {
   const nameTooLong =
     (activeTab === "communities" || activeTab === "profiles") &&
     query.length > NAME_MAX;
+  // Identifies which search the stored items belong to, so results from the
+  // previous tab/query are never drawn as rows of the new tab.
+  const searchKey = `${activeTab}|${query}|${time}`;
 
   const [items, setItems] = useState([]);
+  const [itemsKey, setItemsKey] = useState("");
   const [page, setPage] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -366,6 +370,7 @@ export default function SearchResultsPage() {
     failedPageRef.current = false;
 
     setItems([]);
+    setItemsKey(searchKey);
     setPage(0);
     setHasMore(false);
     setLoading(false);
@@ -408,7 +413,7 @@ export default function SearchResultsPage() {
       });
 
     return undefined;
-  }, [query, activeTab, selectedTime, nameTooLong, reloadKey, fetcher]);
+  }, [query, activeTab, selectedTime, nameTooLong, reloadKey, fetcher, searchKey]);
 
   const loadMore = useCallback(async () => {
     if (
@@ -647,7 +652,7 @@ export default function SearchResultsPage() {
                 >
                   Names are at most 50 characters.
                 </div>
-              ) : loading ? (
+              ) : loading || itemsKey !== searchKey ? (
                 <div className="border-t border-[#E5EBEE] py-10 text-center text-sm text-[#5C6C74]">
                   Searching...
                 </div>

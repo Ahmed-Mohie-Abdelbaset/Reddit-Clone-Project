@@ -112,4 +112,13 @@ describe("CreateCommunityPage", () => {
     );
     expect(screen.getByText("Community name")).toBeInTheDocument();
   });
+
+  it("closes on Escape and returns home when it was the first page opened", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await user.keyboard("{Escape}");
+
+    expect(await screen.findByText("Home page")).toBeInTheDocument();
+  });
 });

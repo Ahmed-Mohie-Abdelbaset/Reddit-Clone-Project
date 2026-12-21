@@ -321,6 +321,21 @@ describe("searchController", () => {
     });
   });
 
+  describe("page clamp", () => {
+    it("caps a huge page number so skip stays valid", async () => {
+      const query = makeQuery([]);
+      models.Post.find.mockReturnValue(query);
+
+      await searchPosts(
+        makeReq({ q: "x", page: "99999999999999999999" }),
+        makeRes(),
+        vi.fn()
+      );
+
+      expect(query.skip).toHaveBeenCalledWith(9990);
+    });
+  });
+
   describe("users", () => {
     it("sorts by username and never selects or returns private fields", async () => {
       const query = makeQuery([

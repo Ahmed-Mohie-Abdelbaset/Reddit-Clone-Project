@@ -162,7 +162,10 @@ function EditDescriptionDialog({
 export default function CommunityPage() {
   const { name } = useParams();
   const navigate = useNavigate();
-  const { user, isAuthenticated, refreshUser } = useAuth();
+  const { user, token, isAuthenticated, refreshUser } = useAuth();
+  // A token exists even while the profile is still loading, so the button
+  // doesn't flicker; it disappears as soon as the user logs out.
+  const signedIn = isAuthenticated || Boolean(token);
 
   // Keep the loaded name together with the data so a previous community is
   // never rendered while the next one is loading.
@@ -241,9 +244,10 @@ export default function CommunityPage() {
   }, [community, user]);
 
   const isMember =
-    typeof community?.isMember === "boolean"
+    signedIn &&
+    (typeof community?.isMember === "boolean"
       ? community.isMember
-      : memberFromUser;
+      : memberFromUser);
 
   const handleMembership = async () => {
     if (!community || busy) return;
@@ -400,12 +404,28 @@ export default function CommunityPage() {
           </h1>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Link
-              to={`/submit?community=${encodeURIComponent(community.name)}`}
-              className="inline-flex h-10 items-center rounded-full border border-[#576F76] bg-white px-4 text-sm font-semibold text-[#181C1F] transition-colors hover:bg-[#F2F4F5]"
-            >
-              + Create Post
-            </Link>
+            {isMember || isModerator ? (
+              <Link
+                to={`/submit?community=${encodeURIComponent(community.name)}`}
+                className="inline-flex h-10 items-center rounded-full border border-[#576F76] bg-white px-4 text-sm font-semibold text-[#181C1F] transition-colors hover:bg-[#F2F4F5]"
+              >
+                + Create Post
+              </Link>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!isAuthenticated) {
+                    navigate("/login");
+                    return;
+                  }
+                  setActionError(`Join r/${community.name} to post here.`);
+                }}
+                className="inline-flex h-10 items-center rounded-full border border-[#576F76] bg-white px-4 text-sm font-semibold text-[#181C1F] transition-colors hover:bg-[#F2F4F5]"
+              >
+                + Create Post
+              </button>
+            )}
 
             {isModerator ? (
               <span className="inline-flex h-10 items-center rounded-full bg-[#E5EBEE] px-4 text-sm font-semibold text-[#5C6C74]">

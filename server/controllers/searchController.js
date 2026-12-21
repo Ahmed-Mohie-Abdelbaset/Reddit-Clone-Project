@@ -1,4 +1,5 @@
 const MAX_LIMIT = 10;
+const MAX_PAGE = 1000; // keeps skip() inside what MongoDB accepts
 const DEFAULT_LIMIT = 10;
 const POST_QUERY_MAX = 300;
 const COMMENT_QUERY_MAX = 300;
@@ -18,7 +19,9 @@ const parsePagination = (query = {}) => {
   const rawPage = Number.parseInt(query.page, 10);
   const rawLimit = Number.parseInt(query.limit, 10);
 
-  const page = Number.isFinite(rawPage) ? Math.max(rawPage, 1) : 1;
+  const page = Number.isFinite(rawPage)
+    ? Math.min(Math.max(rawPage, 1), MAX_PAGE)
+    : 1;
   const limit = Number.isFinite(rawLimit)
     ? Math.min(Math.max(rawLimit, 1), MAX_LIMIT)
     : DEFAULT_LIMIT;

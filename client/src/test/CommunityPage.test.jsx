@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const authMock = vi.hoisted(() => ({
   user: { _id: "u1", username: "hamzah", joinedCommunities: [] },
+  token: "t",
   isAuthenticated: true,
   refreshUser: vi.fn(),
 }));
@@ -64,6 +65,7 @@ describe("CommunityPage", () => {
       joinedCommunities: [],
     };
     authMock.isAuthenticated = true;
+    authMock.token = "t";
     authMock.refreshUser.mockResolvedValue(null);
   });
 
@@ -251,5 +253,41 @@ describe("CommunityPage", () => {
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
     );
     expect(updateCommunityDescription).not.toHaveBeenCalled();
+  });
+
+  it("shows Join, not Joined, once the user has logged out", async () => {
+    authMock.user = null;
+    authMock.isAuthenticated = false;
+    authMock.token = null;
+    getCommunityByName.mockResolvedValue(makeCommunity({ isMember: true }));
+    renderPage();
+
+    expect(
+      await screen.findByRole("button", { name: "Join" })
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Joined" })).toBeNull();
+  });
+
+  it("tells non-members to join before posting instead of opening the post page", async () => {
+    const user = userEvent.setup();
+    getCommunityByName.mockResolvedValue(makeCommunity({ isMember: false }));
+    renderPage();
+
+    await user.click(
+      await screen.findByRole("button", { name: /create post/i })
+    );
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /join r\/webdev to post/i
+    );
+    expect(screen.queryByRole("link", { name: /create post/i })).toBeNull();
+  });
+
+  it("links members straight to the post form for this community", async () => {
+    getCommunityByName.mockResolvedValue(makeCommunity({ isMember: true }));
+    renderPage();
+
+    const link = await screen.findByRole("link", { name: /create post/i });
+    expect(link).toHaveAttribute("href", "/submit?community=webdev");
   });
 });

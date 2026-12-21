@@ -364,4 +364,39 @@ describe("SearchResultsPage", () => {
     expect(screen.getByText("11 members")).toBeInTheDocument();
     await waitFor(() => expect(authMock.refreshUser).toHaveBeenCalled());
   });
+
+  it("never draws the previous tab's results as rows of the new tab", async () => {
+    const user = userEvent.setup();
+    searchPosts.mockResolvedValue({
+      items: [makePost(0), makePost(1)],
+      page: 1,
+      limit: 10,
+      hasMore: false,
+    });
+    let finish;
+    searchCommunities.mockImplementation(
+      (params) =>
+        new Promise((resolve) => {
+          if (params.limit === 10) finish = resolve;
+          else resolve({ ...emptyResult, limit: 5 });
+        })
+    );
+
+    renderPage("/search?q=web");
+    expect(await screen.findByText("Post 0")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("tab", { name: "Communities" }));
+
+    expect(await screen.findByText("Searching...")).toBeInTheDocument();
+    expect(screen.queryByText("Post 0")).toBeNull();
+    expect(screen.queryByText(/r\/undefined/)).toBeNull();
+    expect(screen.queryByText(/no communities found/i)).toBeNull();
+
+    await act(async () => {
+      finish({ items: [], page: 1, limit: 10, hasMore: false });
+    });
+    expect(
+      await screen.findByText(/no communities found/i)
+    ).toBeInTheDocument();
+  });
 });
