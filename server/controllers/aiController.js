@@ -6,7 +6,7 @@ const MODEL = "gemini-3.8-flash";
 const INFERENCE_TIMEOUT_MS = 20 * 60 * 1000;
 const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
 
-const hasValidCachedSummary = (aiSummary) =>
+const hasValidCachedSummary = (aiSummary) => // b check law el post was already summarized 
   typeof aiSummary?.text === "string" &&
   aiSummary.text.trim().length > 0 &&
   aiSummary.generatedAt instanceof Date &&
@@ -29,7 +29,7 @@ const summarizePost = async (req, res) => {
     }
 
     if (hasValidCachedSummary(post.aiSummary)) {
-      return res.status(200).json({
+      return res.status(200).json({ // law feh already valid
         summary: post.aiSummary.text.trim(),
         cached: true,
         generatedAt: post.aiSummary.generatedAt,
