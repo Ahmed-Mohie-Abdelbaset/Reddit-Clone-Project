@@ -28,6 +28,8 @@ export default function PostCard({ post, hideCommunity = false }) {
   const communityName = post.communityId?.name || null;
   const authorUsername = post.authorId?.username || "[deleted]";
   const preview = getContentPreview(post.content);
+  const commentCount = post.commentCount ?? 0;
+  const commentLabel = commentCount === 1 ? "1 Comment" : `${commentCount} Comments`;
 
   return (
     <article className="bg-white rounded-xl border border-gray-200 hover:border-gray-300 shadow-2xs transition-colors flex overflow-hidden">
@@ -118,7 +120,7 @@ export default function PostCard({ post, hideCommunity = false }) {
                 d="M3 5.5A2.5 2.5 0 015.5 3h9A2.5 2.5 0 0117 5.5v6A2.5 2.5 0 0114.5 14H8l-4 3v-3.5A2.5 2.5 0 013 11.5v-6z"
               />
             </svg>
-            <span>Open Discussion</span>
+            <span>{commentLabel}</span>
           </Link>
 
           {post.aiSummary?.text && (

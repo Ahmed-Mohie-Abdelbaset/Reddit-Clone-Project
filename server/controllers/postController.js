@@ -18,7 +18,7 @@ const getOptionalModel = (modelName, relativePath) => {
 };
 
 // Helper to shape a populated post document to match the fixed Data Contract
-const formatPost = (postDoc, myVote = null) => {
+const formatPost = (postDoc, myVote = null, commentCount = 0) => {
   const post = postDoc.toObject ? postDoc.toObject() : postDoc;
 
   return {
@@ -45,6 +45,7 @@ const formatPost = (postDoc, myVote = null) => {
       generatedAt: post.aiSummary?.generatedAt ?? null,
     },
     myVote,
+    commentCount,
     createdAt: post.createdAt,
     editedAt: post.editedAt,
   };
@@ -72,6 +73,35 @@ const getMyVotesMap = async (userId, postIds) => {
   }
 
   return voteMap;
+};
+
+const getCommentCountsMap = async (postIds) => {
+  const countsMap = new Map();
+  if (!postIds || postIds.length === 0) return countsMap;
+
+  // Guarded lookup so feed endpoints never crash if Comment model isn't registered yet
+  const Comment = getOptionalModel("Comment", "../models/Comment");
+  if (!Comment) return countsMap;
+
+  const counts = await Comment.aggregate([
+    {
+      $match: {
+        postId: { $in: postIds },
+        isRemoved: { $ne: true },
+      },
+    },
+    {
+      $group: {
+        _id: "$postId",
+        count: { $sum: 1 },
+      },
+    },
+  ]);
+
+  for (const row of counts) {
+    countsMap.set(String(row._id), row.count);
+  }
+  return countsMap;
 };
 
 // Shared helper to validate sort & pagination query params
@@ -205,10 +235,12 @@ const getGlobalFeed = async (req, res, next) => {
     ]);
 
     const userId = req.user?._id || null;
-    const voteMap = await getMyVotesMap(
-      userId,
-      posts.map((p) => p._id)
-    );
+    const postIds = posts.map((p) => p._id);
+
+    const [voteMap, commentCountsMap] = await Promise.all([
+      getMyVotesMap(userId, postIds),
+      getCommentCountsMap(postIds),
+    ]);
 
     const totalPages = Math.ceil(total / limit);
     const hasMore = page < totalPages;
@@ -216,7 +248,8 @@ const getGlobalFeed = async (req, res, next) => {
     res.status(200).json({
       posts: posts.map((post) => {
         const myVote = userId ? (voteMap.get(post._id.toString()) ?? 0) : null;
-        return formatPost(post, myVote);
+        const commentCount = commentCountsMap.get(post._id.toString()) ?? 0;
+        return formatPost(post, myVote, commentCount);
       }),
       page,
       limit,
@@ -264,10 +297,12 @@ const getCommunityFeed = async (req, res, next) => {
     ]);
 
     const userId = req.user?._id || null;
-    const voteMap = await getMyVotesMap(
-      userId,
-      posts.map((p) => p._id)
-    );
+    const postIds = posts.map((p) => p._id);
+
+    const [voteMap, commentCountsMap] = await Promise.all([
+      getMyVotesMap(userId, postIds),
+      getCommentCountsMap(postIds),
+    ]);
 
     const totalPages = Math.ceil(total / limit);
     const hasMore = page < totalPages;
@@ -275,7 +310,8 @@ const getCommunityFeed = async (req, res, next) => {
     res.status(200).json({
       posts: posts.map((post) => {
         const myVote = userId ? (voteMap.get(post._id.toString()) ?? 0) : null;
-        return formatPost(post, myVote);
+        const commentCount = commentCountsMap.get(post._id.toString()) ?? 0;
+        return formatPost(post, myVote, commentCount);
       }),
       page,
       limit,
