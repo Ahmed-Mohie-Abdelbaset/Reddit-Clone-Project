@@ -3,6 +3,23 @@ const mongoose = require("mongoose");
 const Comment = require("../models/Comment");
 const Post = require("../models/Post");
 
+const MAX_COMMENT_LENGTH = 10000;
+
+// Returns the trimmed comment text, or an error message when invalid.
+const validateCommentContent = (value) => {
+  if (typeof value !== "string") {
+    return { error: "Comment cannot be empty" };
+  }
+  const content = value.trim();
+  if (!content) {
+    return { error: "Comment cannot be empty" };
+  }
+  if (content.length > MAX_COMMENT_LENGTH) {
+    return { error: "Comment cannot exceed 10000 characters" };
+  }
+  return { content };
+};
+
 // Turns a flat list of comments into a nested tree
 const buildTree = (comments) => {
   const map = new Map();
@@ -58,14 +75,14 @@ const getComments = async (req, res) => {
 const addComment = async (req, res) => {
   try {
     const { postId } = req.params;
-    const content = (req.body.content || "").trim();
-    const parentCommentId = req.body.parentCommentId || null;
+    const { content, error } = validateCommentContent(req.body?.content);
+    const parentCommentId = req.body?.parentCommentId || null;
 
     if (!mongoose.Types.ObjectId.isValid(postId)) {
       return res.status(400).json({ message: "Invalid post id" });
     }
-    if (!content) {
-      return res.status(400).json({ message: "Comment cannot be empty" });
+    if (error) {
+      return res.status(400).json({ message: error });
     }
 
     const post = await Post.findById(postId).select("isRemoved");
@@ -107,9 +124,9 @@ const editComment = async (req, res) => {
       return res.status(400).json({ message: "Invalid comment id" });
     }
 
-    const content = (req.body.content || "").trim();
-    if (!content) {
-      return res.status(400).json({ message: "Comment cannot be empty" });
+    const { content, error } = validateCommentContent(req.body?.content);
+    if (error) {
+      return res.status(400).json({ message: error });
     }
 
     const comment = await Comment.findById(id);

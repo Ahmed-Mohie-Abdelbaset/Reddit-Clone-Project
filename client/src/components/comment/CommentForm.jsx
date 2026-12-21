@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+const MAX_COMMENT_LENGTH = 10000;
+
 export default function CommentForm({
   onSubmit,
   onCancel,
@@ -12,14 +14,19 @@ export default function CommentForm({
   const [error, setError] = useState("");
 
   const handleSubmit = async () => {
-    if (content.trim() === "") {
+    const trimmed = content.trim();
+    if (!trimmed) {
       setError("Comment cannot be empty");
+      return;
+    }
+    if (trimmed.length > MAX_COMMENT_LENGTH) {
+      setError("Comment cannot exceed 10000 characters");
       return;
     }
     setSubmitting(true);
     setError("");
     try {
-      await onSubmit(content.trim());
+      await onSubmit(trimmed);
       setContent("");
     } catch (err) {
       setError(err.userMessage || "Could not post comment");
@@ -33,6 +40,7 @@ export default function CommentForm({
         value={content}
         onChange={(e) => setContent(e.target.value)}
         placeholder={placeholder}
+        maxLength={MAX_COMMENT_LENGTH}
         rows={4}
         className="w-full border border-gray-300 rounded px-3 py-2 text-sm focus:outline-none focus:border-[#0079D3]"
       />

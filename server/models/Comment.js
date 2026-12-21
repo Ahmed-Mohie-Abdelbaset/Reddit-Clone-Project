@@ -21,6 +21,7 @@ const commentSchema = new mongoose.Schema(
       type: String,
       required: [true, "Comment content is required"],
       trim: true,
+      maxlength: [10000, "Comment cannot exceed 10000 characters"],
     },
     isRemoved: {
       type: Boolean,

@@ -86,7 +86,7 @@ erDiagram
         ObjectId postId FK "refs posts"
         ObjectId authorId FK "refs users"
         ObjectId parentCommentId FK "refs comments, nullable (top-level comment)"
-        string content "required, trimmed"
+        string content "required, trimmed, max 10000 chars"
         boolean isRemoved "soft delete, default false"
         date createdAt
         date updatedAt
@@ -174,7 +174,7 @@ Indexes (feed sorting & filtering):
 | `postId` | ObjectId | required, ref `Post` | |
 | `authorId` | ObjectId | required, ref `User` | |
 | `parentCommentId` | ObjectId | ref `Comment`, default `null` | `null` = top-level comment; otherwise a reply (nested threads via self-reference) |
-| `content` | String | required, trim | |
+| `content` | String | required, trim, max 10 000 chars | |
 | `isRemoved` | Boolean | default `false` | Soft delete (author or community moderator) so replies keep their place; content shown as `[removed]` |
 | `createdAt`, `updatedAt` | Date | timestamps | |
 
