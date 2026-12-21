@@ -136,6 +136,21 @@ const handleAddComment = async (content) => {
     }
   };
 
+  const handleModeratorRemove = async () => {
+    if (!window.confirm("Remove this post as community moderator?")) return;
+    try {
+      await deletePost(post._id);
+      setPost((prev) => ({
+        ...prev,
+        title: "[removed]",
+        content: "[removed]",
+        isRemoved: true,
+      }));
+    } catch (err) {
+      alert(err.userMessage || "Could not remove post.");
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-[#DAE0E6] pt-10 text-center text-gray-500">
@@ -245,20 +260,33 @@ const handleAddComment = async (content) => {
               </>
             )}
 
-            {isAuthor && !post.isRemoved && !isEditing && (
+            {(isAuthor || isModerator) && !post.isRemoved && !isEditing && (
               <div className="flex gap-1 mt-3">
-                <button
-                  onClick={startEdit}
-                  className="px-2 py-1 rounded text-xs font-bold text-gray-500 hover:bg-gray-100 cursor-pointer"
-                >
-                  Edit
-                </button>
-                <button
-                  onClick={handleDelete}
-                  className="px-2 py-1 rounded text-xs font-bold text-gray-500 hover:bg-gray-100 hover:text-red-600 cursor-pointer"
-                >
-                  Delete
-                </button>
+                {isAuthor && (
+                  <>
+                    <button
+                      onClick={startEdit}
+                      className="px-2 py-1 rounded text-xs font-bold text-gray-500 hover:bg-gray-100 cursor-pointer"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      onClick={handleDelete}
+                      className="px-2 py-1 rounded text-xs font-bold text-gray-500 hover:bg-gray-100 hover:text-red-600 cursor-pointer"
+                    >
+                      Delete
+                    </button>
+                  </>
+                )}
+
+                {isModerator && !isAuthor && (
+                  <button
+                    onClick={handleModeratorRemove}
+                    className="px-2 py-1 rounded text-xs font-bold text-red-600 hover:bg-red-50 cursor-pointer"
+                  >
+                    Remove (Mod)
+                  </button>
+                )}
               </div>
             )}
           </div>
