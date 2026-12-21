@@ -1,6 +1,7 @@
 const canModerate = require("../utils/canModerate");
 const mongoose = require("mongoose");
 const Comment = require("../models/Comment");
+const CommentVote = require("../models/CommentVote");
 const Post = require("../models/Post");
 
 const MAX_COMMENT_LENGTH = 10000;
@@ -64,7 +65,25 @@ const getComments = async (req, res) => {
       .populate("authorId", "username avatarUrl")
       .lean();
 
-    res.json(buildTree(comments));
+    const commentIds = comments.map((comment) => comment._id);
+    const votes =
+      req.user && commentIds.length
+        ? await CommentVote.find({
+            userId: req.user._id,
+            commentId: { $in: commentIds },
+          }).select("commentId value")
+        : [];
+    const voteByComment = new Map(
+      votes.map((vote) => [String(vote.commentId), vote.value])
+    );
+
+    const commentsWithVotes = comments.map((comment) => ({
+      ...comment,
+      score: comment.score ?? 0,
+      myVote: voteByComment.get(String(comment._id)) ?? 0,
+    }));
+
+    res.json(buildTree(commentsWithVotes));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }

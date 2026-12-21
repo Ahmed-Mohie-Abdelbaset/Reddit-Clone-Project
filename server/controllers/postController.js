@@ -480,6 +480,15 @@ const deletePost = async (req, res, next) => {
     if (isAuthor) {
       const Vote = getOptionalModel("Vote", "../models/Vote");
       const Comment = getOptionalModel("Comment", "../models/Comment");
+      const CommentVote = getOptionalModel(
+        "CommentVote",
+        "../models/CommentVote"
+      );
+
+      let commentIds = [];
+      if (Comment && CommentVote) {
+        commentIds = await Comment.distinct("_id", { postId: post._id });
+      }
 
       const cascadeTasks = [Post.deleteOne({ _id: post._id })];
       if (Vote) {
@@ -487,6 +496,11 @@ const deletePost = async (req, res, next) => {
       }
       if (Comment) {
         cascadeTasks.push(Comment.deleteMany({ postId: post._id }));
+      }
+      if (CommentVote && commentIds.length) {
+        cascadeTasks.push(
+          CommentVote.deleteMany({ commentId: { $in: commentIds } })
+        );
       }
 
       await Promise.all(cascadeTasks);
